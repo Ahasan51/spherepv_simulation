@@ -1,0 +1,3229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpherePV — Designer & Simulator</title>
+  <style>
+    :root {
+      --bg: #0e1218;
+      --panel: #161c25;
+      --panel-2: #1f2733;
+      --panel-3: #2a3242;
+      --border: rgba(255,255,255,0.08);
+      --border-strong: rgba(255,255,255,0.18);
+      --text: #e6e9ed;
+      --muted: #8a94a3;
+      --hint: #5d6776;
+      --amber: #f4a261;
+      --amber-dark: #ba7517;
+      --teal: #4cb9c7;
+      --teal-dark: #1d9e75;
+      --silver: #c8d0db;
+      --green: #5dcaa5;
+      --red: #e76f51;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      grid-template-rows: 1fr;
+      height: 100vh;
+    }
+
+    /* ---------- SCENE PANE ---------- */
+    .scene-pane { position: relative; background: #050810; overflow: hidden; }
+    .scene-pane canvas { display: block; width: 100% !important; height: 100% !important; }
+    .hud {
+      position: absolute; top: 16px; left: 18px;
+      pointer-events: none; font-feature-settings: "tnum";
+    }
+    .hud-title { font-size: 16px; font-weight: 500; margin: 0 0 1px; letter-spacing: 0.3px; }
+    .hud-sub { font-size: 11px; color: var(--muted); margin: 0; }
+    .hud-time {
+      font-size: 26px; font-weight: 500; margin: 8px 0 0;
+      letter-spacing: 1px; color: #fff;
+      display: none;
+    }
+    .hud-time.show { display: block; }
+    .hud-zen {
+      font-size: 11px; color: var(--muted); margin: 2px 0 0;
+      display: none;
+    }
+    .hud-zen.show { display: block; }
+    .hud-zen span { color: var(--amber); }
+
+    .legend {
+      position: absolute; bottom: 16px; right: 18px;
+      font-size: 11px; color: var(--text);
+      background: rgba(5, 8, 16, 0.7); padding: 9px 11px;
+      border-radius: 6px; border: 0.5px solid var(--border);
+    }
+    .legend-title { font-size: 10px; color: var(--muted); margin-bottom: 4px; }
+    .legend-bar {
+      width: 110px; height: 6px; border-radius: 3px; margin: 4px 0;
+      background: linear-gradient(to right, #100828, #4a1a8a, #c43a6e, #f4a261, #fff8c4);
+    }
+    .legend-row {
+      display: flex; justify-content: space-between;
+      font-size: 9px; color: var(--muted);
+    }
+    .camera-help {
+      position: absolute; bottom: 16px; left: 18px;
+      font-size: 10px; color: var(--hint);
+    }
+
+    /* Bottom playback bar (only shown after sim) */
+    .playbar {
+      position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%);
+      width: min(560px, calc(100% - 80px));
+      background: rgba(5, 8, 16, 0.8);
+      border: 0.5px solid var(--border);
+      border-radius: 30px;
+      padding: 10px 16px;
+      display: none; align-items: center; gap: 12px;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .playbar.show { display: flex; }
+    .play-btn {
+      width: 32px; height: 32px; border-radius: 50%;
+      border: none; background: var(--amber); color: #1a0e00;
+      font-size: 14px; cursor: pointer; padding: 0;
+      display: flex; align-items: center; justify-content: center;
+      transition: transform 0.1s;
+    }
+    .play-btn:hover { background: #f7b380; }
+    .play-btn:active { transform: scale(0.95); }
+    .play-btn svg { width: 14px; height: 14px; fill: currentColor; }
+    .time-slider {
+      flex: 1; -webkit-appearance: none; appearance: none;
+      height: 3px; background: var(--panel-3); border-radius: 2px;
+      outline: none; cursor: pointer; min-width: 0;
+    }
+    .time-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: var(--amber); cursor: pointer;
+    }
+    .time-slider::-moz-range-thumb {
+      width: 14px; height: 14px; border-radius: 50%;
+      background: var(--amber); cursor: pointer; border: none;
+    }
+    .time-display {
+      font-size: 12px; font-weight: 500; min-width: 50px;
+      text-align: center; font-feature-settings: "tnum";
+    }
+
+    /* Progress overlay during simulation */
+    .progress-overlay {
+      position: absolute; inset: 0;
+      background: rgba(5, 8, 16, 0.85);
+      display: none; align-items: center; justify-content: center;
+      flex-direction: column; gap: 14px;
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      z-index: 10;
+    }
+    .progress-overlay.show { display: flex; }
+    .progress-text {
+      font-size: 14px; color: var(--text);
+      font-feature-settings: "tnum";
+    }
+    .progress-bar {
+      width: 240px; height: 4px;
+      background: var(--panel-3); border-radius: 2px; overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%; background: var(--amber);
+      transition: width 0.1s;
+    }
+
+    /* Stale results indicator */
+    .stale-banner {
+      position: absolute; top: 16px; right: 18px;
+      background: rgba(231, 111, 81, 0.15);
+      border: 0.5px solid var(--red);
+      color: var(--red);
+      padding: 6px 12px; border-radius: 16px;
+      font-size: 11px;
+      display: none;
+    }
+    .stale-banner.show { display: inline-flex; align-items: center; gap: 6px; }
+    .stale-banner::before {
+      content: ''; width: 6px; height: 6px;
+      border-radius: 50%; background: var(--red);
+    }
+
+    /* ---------- CONTROLS PANE ---------- */
+    .controls-pane {
+      background: var(--panel);
+      border-left: 0.5px solid var(--border);
+      overflow-y: auto;
+      display: flex; flex-direction: column;
+    }
+    .controls-pane::-webkit-scrollbar { width: 8px; }
+    .controls-pane::-webkit-scrollbar-track { background: var(--panel); }
+    .controls-pane::-webkit-scrollbar-thumb { background: var(--panel-2); border-radius: 4px; }
+
+    .group {
+      padding: 16px 20px;
+      border-bottom: 0.5px solid var(--border);
+    }
+    .group h3 {
+      font-size: 10.5px; font-weight: 500; text-transform: uppercase;
+      letter-spacing: 0.8px; color: var(--muted);
+      margin: 0 0 12px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .group h3::before {
+      content: ''; display: block; width: 4px; height: 4px;
+      border-radius: 50%; background: var(--amber);
+    }
+    .group.bowl-group h3::before { background: var(--silver); }
+    .group.flat-group h3::before { background: var(--teal); }
+    .group.sim-group h3::before { background: var(--green); }
+    .group.results-group h3::before { background: var(--green); }
+    .group.location-group h3::before { background: #d8a8e8; }
+    .group.cell-group h3::before { background: #d8a8e8; }
+    .group.cell-group .field-value { color: #d8a8e8; }
+    .coverage-warn { color: var(--red) !important; }
+
+    /* ---------- SWEEP UI ---------- */
+    .group.sweep-group h3::before { background: #d8a8e8; }
+    .sweep-actions { display: flex; gap: 8px; align-items: center; }
+    button.sweep-btn {
+      flex: 1; background: #d8a8e8; color: #1a0030;
+      border: none; border-radius: 6px; padding: 10px 14px;
+      font-size: 12.5px; font-weight: 500; font-family: inherit;
+      cursor: pointer; transition: all 0.1s;
+    }
+    button.sweep-btn:hover { background: #e8c0f5; }
+    button.sweep-btn:active { transform: scale(0.98); }
+    button.sweep-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .sweep-status {
+      font-size: 10.5px; color: var(--muted);
+      margin-top: 8px; font-feature-settings: "tnum"; min-height: 14px;
+    }
+    .sweep-results {
+      display: none; margin-top: 10px;
+      max-height: 500px; overflow-y: auto;
+      border: 0.5px solid var(--border); border-radius: 6px;
+      background: var(--panel-2);
+    }
+    .sweep-results::-webkit-scrollbar { width: 6px; }
+    .sweep-results::-webkit-scrollbar-thumb { background: var(--panel-3); border-radius: 3px; }
+    table.sweep-table {
+      width: 100%; border-collapse: collapse;
+      font-size: 10.5px; font-feature-settings: "tnum";
+    }
+    table.sweep-table th {
+      background: var(--panel); color: var(--muted);
+      padding: 6px 6px; text-align: left;
+      font-weight: 500; text-transform: uppercase;
+      font-size: 9px; letter-spacing: 0.4px;
+      position: sticky; top: 0; z-index: 1;
+      border-bottom: 0.5px solid var(--border);
+    }
+    table.sweep-table th.num { text-align: right; }
+    table.sweep-table td { padding: 5px 6px; border-bottom: 0.5px solid var(--border); }
+    table.sweep-table td.num { text-align: right; }
+    table.sweep-table td.grp { color: var(--muted); font-size: 9.5px; }
+    table.sweep-table td.gain-pos { color: var(--green); font-weight: 500; }
+    table.sweep-table td.gain-neg { color: var(--red); font-weight: 500; }
+    table.sweep-table td.gain-neu { color: var(--muted); }
+    table.sweep-table tr:hover td { background: rgba(216, 168, 232, 0.06); }
+    button.sweep-load {
+      background: var(--panel); border: 0.5px solid var(--border-strong);
+      color: var(--text); padding: 2px 8px; border-radius: 4px;
+      font-size: 9.5px; cursor: pointer; font-family: inherit;
+    }
+    button.sweep-load:hover { background: var(--panel-3); }
+
+    /* sweep filter/export controls */
+    .sweep-controls {
+      display: flex; gap: 8px; align-items: center;
+      margin-top: 10px; padding: 6px 4px;
+      flex-wrap: wrap;
+    }
+    .sweep-controls label {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 10.5px; color: var(--muted);
+    }
+    .sweep-controls .sc-label {
+      font-size: 9.5px; text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .sweep-controls select {
+      background: var(--panel-2); color: var(--text);
+      border: 0.5px solid var(--border); border-radius: 4px;
+      padding: 4px 8px; font-size: 11px; font-family: inherit;
+      min-width: 140px;
+    }
+    .sweep-controls .sc-count {
+      font-size: 10.5px; color: var(--muted);
+      font-feature-settings: "tnum"; flex: 1; margin-left: 4px;
+    }
+    button.sweep-export {
+      background: var(--panel); border: 0.5px solid var(--border-strong);
+      color: var(--text); padding: 4px 10px; border-radius: 4px;
+      font-size: 11px; cursor: pointer; font-family: inherit;
+    }
+    button.sweep-export:hover { background: var(--panel-3); }
+
+    .row {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 10px;
+    }
+    .row:last-child { margin-bottom: 0; }
+    .field-label {
+      flex: 0 0 100px; font-size: 11.5px; color: var(--text);
+    }
+    .field-value {
+      flex: 0 0 64px; font-size: 11.5px; font-weight: 500;
+      color: var(--amber); text-align: right;
+      font-feature-settings: "tnum";
+    }
+    .group.bowl-group .field-value { color: var(--silver); }
+    .group.flat-group .field-value { color: var(--teal); }
+    .group.location-group .field-value { color: #d8a8e8; }
+    .field-unit {
+      font-size: 10px; color: var(--muted); font-weight: 400;
+      margin-left: 2px;
+    }
+
+    input[type="range"] {
+      flex: 1; -webkit-appearance: none; appearance: none;
+      height: 3px; background: var(--panel-2); border-radius: 2px;
+      outline: none; cursor: pointer; min-width: 0;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 13px; height: 13px; border-radius: 50%;
+      background: var(--amber); cursor: pointer;
+      transition: transform 0.1s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.25); }
+    input[type="range"]::-moz-range-thumb {
+      width: 13px; height: 13px; border-radius: 50%;
+      background: var(--amber); cursor: pointer; border: none;
+    }
+    .group.bowl-group input[type="range"]::-webkit-slider-thumb { background: var(--silver); }
+    .group.bowl-group input[type="range"]::-moz-range-thumb { background: var(--silver); }
+    .group.flat-group input[type="range"]::-webkit-slider-thumb { background: var(--teal); }
+    .group.flat-group input[type="range"]::-moz-range-thumb { background: var(--teal); }
+    .group.location-group input[type="range"]::-webkit-slider-thumb { background: #d8a8e8; }
+    .group.location-group input[type="range"]::-moz-range-thumb { background: #d8a8e8; }
+
+    .toggle-row {
+      display: flex; align-items: center;
+      justify-content: space-between; margin-bottom: 12px;
+    }
+    .toggle-row label { font-size: 11.5px; color: var(--text); }
+    .toggle {
+      position: relative; width: 32px; height: 18px;
+      background: var(--panel-2); border-radius: 9px;
+      cursor: pointer; transition: background 0.2s;
+    }
+    .toggle.on { background: var(--silver); }
+    .toggle::after {
+      content: ''; position: absolute; top: 2px; left: 2px;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #fff; transition: left 0.2s;
+    }
+    .toggle.on::after { left: 16px; }
+
+    select {
+      flex: 1; background: var(--panel-2); color: var(--text);
+      border: 0.5px solid var(--border); border-radius: 5px;
+      padding: 5px 8px; font-size: 11.5px; font-family: inherit;
+      outline: none; cursor: pointer;
+    }
+    input[type="date"] {
+      flex: 1; background: var(--panel-2); color: var(--text);
+      border: 0.5px solid var(--border); border-radius: 5px;
+      padding: 5px 8px; font-size: 11.5px; font-family: inherit;
+      outline: none;
+      color-scheme: dark;
+    }
+
+    /* ---------- SIMULATE GROUP ---------- */
+    .sim-actions {
+      display: flex; gap: 8px;
+    }
+    button.sim-btn {
+      flex: 1; background: var(--green); color: #04342C;
+      border: none; border-radius: 6px; padding: 11px 14px;
+      font-size: 13px; font-weight: 500; font-family: inherit;
+      cursor: pointer; transition: all 0.1s;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    button.sim-btn:hover { background: #7ad8b3; }
+    button.sim-btn:active { transform: scale(0.98); }
+    button.sim-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    button.sim-btn svg { width: 14px; height: 14px; fill: currentColor; }
+    button.sim-btn.secondary {
+      background: var(--panel-2); color: var(--text);
+      border: 0.5px solid var(--border-strong);
+    }
+    button.sim-btn.secondary:hover { background: var(--panel-3); }
+    .sim-hint {
+      font-size: 10.5px; color: var(--muted);
+      margin-top: 8px; line-height: 1.5;
+    }
+
+    /* ---------- RESULTS DISPLAY ---------- */
+    .results-empty {
+      font-size: 11.5px; color: var(--muted);
+      font-style: italic; line-height: 1.5;
+    }
+    .metric-grid {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 8px; margin-bottom: 10px;
+    }
+    .metric {
+      background: var(--panel-2); border-radius: 6px;
+      padding: 9px 11px;
+    }
+    .metric-label {
+      font-size: 9.5px; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.5px;
+      margin: 0 0 2px;
+    }
+    .metric-value {
+      font-size: 17px; font-weight: 500; margin: 0;
+      font-feature-settings: "tnum"; line-height: 1.1;
+    }
+    .metric-unit { font-size: 10px; color: var(--muted); font-weight: 400; margin-left: 2px; }
+    .metric-sub {
+      font-size: 10px; color: var(--muted); margin: 3px 0 0;
+      font-feature-settings: "tnum";
+    }
+    .metric.amber .metric-value { color: var(--amber); }
+    .metric.teal .metric-value { color: var(--teal); }
+    .metric.green .metric-value { color: var(--green); }
+    .metric.red .metric-value { color: var(--red); }
+
+    .chart-wrap {
+      width: 100%; height: 110px; margin-top: 10px;
+      background: var(--panel-2); border-radius: 6px; padding: 8px;
+    }
+    .chart-wrap canvas { display: block; width: 100%; height: 100%; }
+
+    /* Scrollable results container */
+    .substats {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 4px 10px; font-size: 10.5px;
+      margin-top: 10px; color: var(--muted);
+      font-feature-settings: "tnum";
+    }
+    .substats span:nth-child(odd) { color: var(--muted); }
+    .substats span:nth-child(even) { color: var(--text); text-align: right; font-weight: 500; }
+
+    /* ---------- STATS ---------- */
+    .stats-mini {
+      padding: 12px 20px; background: var(--panel-2);
+      font-size: 10.5px; color: var(--muted);
+      line-height: 1.7; font-feature-settings: "tnum";
+    }
+    .stats-mini .stat-row {
+      display: flex; justify-content: space-between;
+    }
+    .stats-mini .stat-value { color: var(--text); font-weight: 500; }
+
+    .credits {
+      padding: 14px 20px 18px;
+      font-size: 10.5px;
+      color: var(--hint);
+      text-align: center;
+      letter-spacing: 0.2px;
+      border-top: 0.5px solid var(--border);
+    }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; grid-template-rows: 55vh 1fr; }
+      .controls-pane { border-left: none; border-top: 0.5px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+
+<div class="layout">
+
+  <!-- ============ SCENE PANE ============ -->
+  <div class="scene-pane">
+    <canvas id="scene"></canvas>
+
+    <div class="hud">
+      <div class="hud-title">SpherePV Studio</div>
+      <div class="hud-sub" id="hudSub">Design geometry · run simulation · scrub through the day</div>
+      <div class="hud-time" id="hudTime">12:00</div>
+      <div class="hud-zen" id="hudZen">zenith <span id="hudZenVal">--</span>°  ·  azimuth <span id="hudAzVal">--</span>°</div>
+    </div>
+
+    <div class="stale-banner" id="staleBanner">parameters changed — re-run simulation</div>
+
+    <div class="legend" id="legendDesign">
+      <div class="legend-title">Geometry</div>
+      <div style="font-size:10px; line-height:1.6;">
+        <div style="color:#f4a261">● Spherical PV module</div>
+        <div style="color:#c8d0db">● Bowl reflector</div>
+        <div style="color:#4cb9c7">● Flat reference</div>
+        <div style="color:#e76f51">→ Flat panel normal direction</div>
+        <div style="color:#fff4b8; margin-top:3px">– – sample sun rays (8 / 12 / 16 h)</div>
+      </div>
+    </div>
+
+    <div class="legend" id="legendSim" style="display:none">
+      <div class="legend-title">POA irradiance</div>
+      <div class="legend-bar"></div>
+      <div class="legend-row"><span>0</span><span id="legendMax">— W/m²</span></div>
+    </div>
+
+    <div class="camera-help">drag to orbit · scroll to zoom · right-drag to pan</div>
+
+    <div class="playbar" id="playbar">
+      <button class="play-btn" id="playBtn" aria-label="Play">
+        <svg viewBox="0 0 16 16"><path d="M4 2 L13 8 L4 14 Z"/></svg>
+      </button>
+      <input type="range" min="0" max="56" value="28" step="1" class="time-slider" id="timeSlider">
+      <span class="time-display" id="timeDisplay">12:00</span>
+    </div>
+
+    <div class="progress-overlay" id="progressOverlay">
+      <div class="progress-text" id="progressText">Initializing…</div>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <!-- ============ CONTROLS PANE ============ -->
+  <div class="controls-pane">
+
+    <!-- LOCATION & DATE -->
+    <div class="group location-group">
+      <h3>Location &amp; date</h3>
+      <div class="row">
+        <span class="field-label">Latitude</span>
+        <input type="range" id="lat" min="-60" max="-10" step="0.5" value="-25.3">
+        <span class="field-value"><span id="latVal">25.3</span><span class="field-unit">°S</span></span>
+      </div>
+      <div class="row">
+        <span class="field-label">Longitude</span>
+        <input type="range" id="lon" min="-180" max="180" step="0.5" value="51.5">
+        <span class="field-value"><span id="lonVal">51.5</span><span class="field-unit">°E</span></span>
+      </div>
+      <div class="row">
+        <span class="field-label">Time zone</span>
+        <input type="range" id="tz" min="-12" max="14" step="1" value="3">
+        <span class="field-value">UTC<span id="tzVal">+3</span></span>
+      </div>
+      <div class="row">
+        <span class="field-label">Date</span>
+        <input type="date" id="dateInput" value="2025-06-21">
+      </div>
+    </div>
+
+    <!-- SOLAR CELL (shared) -->
+    <div class="group cell-group">
+      <h3>Solar cell (shared)</h3>
+      <div class="row">
+        <span class="field-label">Cell edge</span>
+        <input type="range" id="cellSize" min="0.030" max="0.080" step="0.001" value="0.052">
+        <span class="field-value"><span id="cellSizeVal">52</span><span class="field-unit"> mm</span></span>
+      </div>
+      <div class="row">
+        <span class="field-label">P<sub>mp</sub> per cell</span>
+        <input type="range" id="cellPmp" min="0.20" max="1.00" step="0.01" value="0.45">
+        <span class="field-value"><span id="cellPmpVal">0.45</span><span class="field-unit"> W</span></span>
+      </div>
+      <div class="row">
+        <span class="field-label">Temp. coef.</span>
+        <input type="range" id="cellTC" min="-0.0060" max="-0.0020" step="0.0001" value="-0.0042">
+        <span class="field-value"><span id="cellTCVal">-0.42</span><span class="field-unit"> %/°C</span></span>
+      </div>
+      <p class="sim-hint" style="margin-top:6px">η<sub>STC</sub> derived from P<sub>mp</sub> ÷ (cell area × 1000 W/m²): <span id="etaDerived" style="color:#d8a8e8;font-weight:500">16.6%</span></p>
+    </div>
+
+    <!-- SPHERE -->
+    <div class="group">
+      <h3>Sphere</h3>
+      <div class="row">
+        <span class="field-label">Diameter</span>
+        <input type="range" id="sphereDia" min="0.2" max="1.5" step="0.05" value="0.7">
+        <span class="field-value"><span id="sphereDiaVal">0.70</span><span class="field-unit"> m</span></span>
+      </div>
+      <div class="row">
+        <span class="field-label">Cell count</span>
+        <input type="range" id="sphereCellsN" min="50" max="900" step="10" value="450">
+        <span class="field-value"><span id="sphereCellsNVal">450</span></span>
+      </div>
+      <p class="sim-hint" id="sphereCoverHint" style="margin-top:6px">Coverage: <span id="sphereCoverVal" style="color:#f4a261;font-weight:500">79%</span> · area <span id="sphereCellAreaVal" style="color:#f4a261;font-weight:500">1.22 m²</span></p>
+      <div class="row">
+        <span class="field-label">Centre height</span>
+        <input type="range" id="sphereY" min="0" max="1.0" step="0.05" value="0.65">
+        <span class="field-value"><span id="sphereYVal">0.65</span><span class="field-unit"> m</span></span>
+      </div>
+    </div>
+
+    <!-- REFLECTOR -->
+    <div class="group bowl-group">
+      <h3>Reflector</h3>
+      <div class="toggle-row">
+        <label>Enable reflector</label>
+        <div class="toggle on" id="bowlOn"></div>
+      </div>
+      <div class="row">
+        <span class="field-label">Shape</span>
+        <select id="reflShape">
+          <option value="hemisphere" selected>Hemispherical bowl</option>
+          <option value="parabolic">Parabolic dish</option>
+          <option value="spherical_cap">Spherical-cap dish</option>
+          <option value="conical">Conical dish</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="field-label">Albedo</span>
+        <input type="range" id="bowlAlbedo" min="0.3" max="0.98" step="0.01" value="0.95">
+        <span class="field-value"><span id="bowlAlbedoVal">0.95</span></span>
+      </div>
+      <div class="toggle-row">
+        <label>Show ray paths (sun → reflector → sphere)</label>
+        <div class="toggle" id="reflRaysOn"></div>
+      </div>
+
+      <!-- Hemispherical-bowl controls -->
+      <div class="shape-controls" data-shape="hemisphere">
+        <div class="row">
+          <span class="field-label">Gap from sphere</span>
+          <input type="range" id="bowlGap" min="0.02" max="0.40" step="0.01" value="0.40">
+          <span class="field-value"><span id="bowlGapVal">0.40</span><span class="field-unit"> m</span></span>
+        </div>
+        <div class="row">
+          <span class="field-label">Rim coverage</span>
+          <input type="range" id="bowlRim" min="20" max="180" step="5" value="165">
+          <span class="field-value"><span id="bowlRimVal">165</span><span class="field-unit">°</span></span>
+        </div>
+      </div>
+
+      <!-- Parabolic-dish controls -->
+      <div class="shape-controls" data-shape="parabolic" style="display:none">
+        <div class="row">
+          <span class="field-label">Aperture dia.</span>
+          <input type="range" id="paraDia" min="0.4" max="3.0" step="0.05" value="1.4">
+          <span class="field-value"><span id="paraDiaVal">1.40</span><span class="field-unit"> m</span></span>
+        </div>
+        <div class="row">
+          <span class="field-label">Focal length</span>
+          <input type="range" id="paraFocal" min="0.05" max="2.0" step="0.05" value="0.40">
+          <span class="field-value"><span id="paraFocalVal">0.40</span><span class="field-unit"> m</span></span>
+        </div>
+        <p class="sim-hint" style="margin-top:6px">Depth = D²/(16f) = <span id="paraDepth" style="color:#c8d0db;font-weight:500">0.31</span> m  ·  f/D = <span id="paraFD" style="color:#c8d0db;font-weight:500">0.29</span></p>
+      </div>
+
+      <!-- Spherical-cap controls -->
+      <div class="shape-controls" data-shape="spherical_cap" style="display:none">
+        <div class="row">
+          <span class="field-label">Aperture dia.</span>
+          <input type="range" id="capDia" min="0.4" max="3.0" step="0.05" value="1.4">
+          <span class="field-value"><span id="capDiaVal">1.40</span><span class="field-unit"> m</span></span>
+        </div>
+        <div class="row">
+          <span class="field-label">Cap depth</span>
+          <input type="range" id="capDepth" min="0.05" max="0.80" step="0.01" value="0.30">
+          <span class="field-value"><span id="capDepthVal">0.30</span><span class="field-unit"> m</span></span>
+        </div>
+        <p class="sim-hint" style="margin-top:6px">Radius of curvature: <span id="capR" style="color:#c8d0db;font-weight:500">0.97</span> m</p>
+      </div>
+
+      <!-- Conical controls -->
+      <div class="shape-controls" data-shape="conical" style="display:none">
+        <div class="row">
+          <span class="field-label">Top diameter</span>
+          <input type="range" id="coneTopDia" min="0.4" max="3.0" step="0.05" value="1.6">
+          <span class="field-value"><span id="coneTopDiaVal">1.60</span><span class="field-unit"> m</span></span>
+        </div>
+        <div class="row">
+          <span class="field-label">Bottom dia.</span>
+          <input type="range" id="coneBotDia" min="0.1" max="2.0" step="0.05" value="0.80">
+          <span class="field-value"><span id="coneBotDiaVal">0.80</span><span class="field-unit"> m</span></span>
+        </div>
+        <div class="row">
+          <span class="field-label">Height</span>
+          <input type="range" id="coneHeight" min="0.1" max="1.5" step="0.05" value="0.50">
+          <span class="field-value"><span id="coneHeightVal">0.50</span><span class="field-unit"> m</span></span>
+        </div>
+        <p class="sim-hint" style="margin-top:6px">Wall angle: <span id="coneAngle" style="color:#c8d0db;font-weight:500">38.7</span>°</p>
+      </div>
+
+    </div>
+
+    <!-- FLAT -->
+    <div class="group flat-group">
+      <h3>Flat reference</h3>
+      <div class="row">
+        <span class="field-label">Cell count</span>
+        <input type="range" id="flatCells" min="100" max="900" step="10" value="450">
+        <span class="field-value"><span id="flatCellsVal">450</span></span>
+      </div>
+      <div class="row">
+        <span class="field-label">Tilt</span>
+        <input type="range" id="flatTilt" min="15" max="60" step="1" value="25">
+        <span class="field-value"><span id="flatTiltVal">25</span><span class="field-unit">°</span></span>
+      </div>
+      <div class="row">
+        <span class="field-label">Azimuth</span>
+        <input type="range" id="flatAz" min="90" max="270" step="5" value="180">
+        <span class="field-value"><span id="flatAzVal">180</span><span class="field-unit">°</span></span>
+      </div>
+    </div>
+
+    <!-- SIMULATE -->
+    <div class="group sim-group">
+      <h3>Simulation</h3>
+      <div class="sim-actions">
+        <button class="sim-btn" id="runBtn">
+          <svg viewBox="0 0 16 16"><path d="M4 2 L13 8 L4 14 Z"/></svg>
+          Run simulation
+        </button>
+      </div>
+      <p class="sim-hint">Computes per-cell POA irradiance, cell temperature and electrical power across the day at 15-min resolution. Uses ray-traced shading and Monte-Carlo bowl reflectance. ~3–8 seconds on this hardware.</p>
+    </div>
+
+    <!-- AUTOMATED SWEEP -->
+    <div class="group sweep-group">
+      <h3>Automated parameter test</h3>
+      <div class="sweep-actions">
+        <button class="sweep-btn" id="sweepBtn">Run comprehensive test</button>
+      </div>
+      <p class="sim-hint">Runs ≈80 scenarios across 12 parameter axes: seasons (12 months), latitudes, flat tilts and azimuths, reflector shapes (5), per-shape geometry sweeps, albedos, sphere diameter, and cell count. Each ≈1 s, total ≈1–2 min. Use the group filter to drill into one axis; click <em>Load</em> on any row to apply that config; <em>Export CSV</em> for offline analysis.</p>
+      <div class="sweep-status" id="sweepStatus"></div>
+      <div class="sweep-controls" id="sweepControls" style="display:none">
+        <label>
+          <span class="sc-label">Filter group:</span>
+          <select id="sweepGroupFilter">
+            <option value="all">All groups</option>
+          </select>
+        </label>
+        <span class="sc-count" id="sweepCount"></span>
+        <button class="sweep-export" id="sweepExportBtn" title="Download all scenarios as CSV">Export CSV</button>
+      </div>
+      <div class="sweep-results" id="sweepResults"></div>
+    </div>
+
+    <!-- RESULTS -->
+    <div class="group results-group">
+      <h3>Results</h3>
+      <div id="resultsEmpty" class="results-empty">Run a simulation to see results.</div>
+      <div id="resultsContent" style="display:none">
+        <div class="metric-grid">
+          <div class="metric amber">
+            <p class="metric-label">Sphere now</p>
+            <p class="metric-value"><span id="metSphereP">0</span><span class="metric-unit">W</span></p>
+            <p class="metric-sub">POA <span id="metSphereG">0</span> W/m²</p>
+          </div>
+          <div class="metric teal">
+            <p class="metric-label">Flat now</p>
+            <p class="metric-value"><span id="metFlatP">0</span><span class="metric-unit">W</span></p>
+            <p class="metric-sub">POA <span id="metFlatG">0</span> W/m²</p>
+          </div>
+          <div class="metric green">
+            <p class="metric-label">Daily energy gain</p>
+            <p class="metric-value"><span id="metGain">--</span><span class="metric-unit">%</span></p>
+            <p class="metric-sub">sphere vs flat</p>
+          </div>
+          <div class="metric red">
+            <p class="metric-label">Cell temp</p>
+            <p class="metric-value"><span id="metTSphere">0</span><span class="metric-unit">°C</span></p>
+            <p class="metric-sub">flat <span id="metTFlat">0</span>°C</p>
+          </div>
+        </div>
+        <div class="chart-wrap"><canvas id="powerChart"></canvas></div>
+        <div class="substats">
+          <span>GHI</span><span><span id="ssGhi">0</span> W/m²</span>
+          <span>DNI</span><span><span id="ssDni">0</span> W/m²</span>
+          <span>DHI</span><span><span id="ssDhi">0</span> W/m²</span>
+          <span>T ambient</span><span><span id="ssTamb">0</span> °C</span>
+          <span>Sphere E (day)</span><span><span id="ssEsphere">0</span> Wh</span>
+          <span>Flat E (day)</span><span><span id="ssEflat">0</span> Wh</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- STATS / INFO -->
+    <div class="stats-mini">
+      <div class="stat-row"><span>Sphere active area</span><span class="stat-value" id="sphereArea">0.00 m²</span></div>
+      <div class="stat-row"><span>Sphere cell count</span><span class="stat-value" id="sphereCells">320</span></div>
+      <div class="stat-row"><span>Bowl reflective area</span><span class="stat-value" id="bowlArea">0.00 m²</span></div>
+      <div class="stat-row"><span>Flat panel area</span><span class="stat-value" id="flatArea">0.00 m²</span></div>
+    </div>
+
+    <!-- CREDITS -->
+    <div class="credits">
+      &copy; Ahasanur Rahman and Dr Amith Khandakar
+    </div>
+
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+
+// =====================================================================
+// CONSTANTS & UTILITIES
+// =====================================================================
+const D2R = Math.PI / 180;
+const R2D = 180 / Math.PI;
+const T_REF_K = 25.0;          // STC cell temperature (°C)
+const G_REF = 1000.0;          // STC irradiance (W/m^2)
+const NOCT = 45.0;             // °C
+const U0_FLAT = 25.0;          // Faiman thermal coefficient
+const U1_FLAT = 6.84;
+const U0_SPHERE = 28.0;        // Slightly better cooling for sphere
+const U1_SPHERE = 8.0;
+
+function clamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function vec3(x,y,z) { return [x,y,z]; }
+function dot(a,b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+function sub(a,b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+function add(a,b) { return [a[0]+b[0], a[1]+b[1], a[2]+b[2]]; }
+function scale(a,s) { return [a[0]*s, a[1]*s, a[2]*s]; }
+function normalize(a) {
+  const m = Math.hypot(a[0],a[1],a[2]) || 1;
+  return [a[0]/m, a[1]/m, a[2]/m];
+}
+function cross(a,b) {
+  return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+}
+
+// =====================================================================
+// SOLAR POSITION (NOAA simplified)
+// =====================================================================
+function dayOfYear(year, month, day) {
+  const d = new Date(Date.UTC(year, month-1, day));
+  const start = new Date(Date.UTC(year, 0, 1));
+  return Math.floor((d - start) / 86400000) + 1;
+}
+
+function solarPosition(lat, lon, tzOffset, year, month, day, hour, minute) {
+  // tzOffset: hours from UTC (positive east). Doha = +3
+  const doy = dayOfYear(year, month, day);
+  const decimal_hour = hour + minute / 60;
+
+  // Fractional year (radians)
+  const gamma = 2 * Math.PI / 365 * (doy - 1 + (decimal_hour - 12) / 24);
+
+  // Equation of time (minutes)
+  const eqtime = 229.18 * (
+    0.000075
+    + 0.001868 * Math.cos(gamma)
+    - 0.032077 * Math.sin(gamma)
+    - 0.014615 * Math.cos(2*gamma)
+    - 0.040849 * Math.sin(2*gamma)
+  );
+
+  // Solar declination (radians)
+  const decl = 0.006918
+    - 0.399912 * Math.cos(gamma)
+    + 0.070257 * Math.sin(gamma)
+    - 0.006758 * Math.cos(2*gamma)
+    + 0.000907 * Math.sin(2*gamma)
+    - 0.002697 * Math.cos(3*gamma)
+    + 0.001480 * Math.sin(3*gamma);
+
+  // True solar time (minutes)
+  const time_offset = eqtime + 4 * lon - 60 * tzOffset;
+  const tst = decimal_hour * 60 + time_offset;
+
+  // Hour angle (degrees, then radians)
+  const ha = ((tst / 4) - 180) * D2R;
+
+  // Zenith
+  const latR = lat * D2R;
+  const cosZen = Math.sin(latR) * Math.sin(decl) + Math.cos(latR) * Math.cos(decl) * Math.cos(ha);
+  const zenith = Math.acos(clamp(cosZen, -1, 1));
+  const elevation = Math.PI/2 - zenith;
+
+  // Azimuth (0=N, 90=E, 180=S, 270=W)
+  let cosAz = (Math.sin(decl) - Math.sin(elevation) * Math.sin(latR)) / (Math.cos(elevation) * Math.cos(latR));
+  cosAz = clamp(cosAz, -1, 1);
+  let azimuth = Math.acos(cosAz);
+  if (ha > 0) azimuth = 2*Math.PI - azimuth;
+
+  // Sun vector in ENU (East-North-Up)
+  const east  = Math.sin(zenith) * Math.sin(azimuth);
+  const north = Math.sin(zenith) * Math.cos(azimuth);
+  const up    = Math.cos(zenith);
+
+  return {
+    zenith_deg: zenith * R2D,
+    azimuth_deg: azimuth * R2D,
+    elevation_deg: elevation * R2D,
+    sun_vec: [east, north, up],
+  };
+}
+
+// =====================================================================
+// CLEAR-SKY IRRADIANCE (Hottel + Liu-Jordan)
+// =====================================================================
+function clearSky(zenith_rad, doy) {
+  if (zenith_rad >= Math.PI/2 - 0.01) return { ghi: 0, dni: 0, dhi: 0 };
+  const cosZ = Math.cos(zenith_rad);
+  const ext_factor = 1 + 0.033 * Math.cos(2*Math.PI*doy/365);
+  const I0 = 1361 * ext_factor;
+  // Kasten-Young air mass
+  const zen_deg = zenith_rad * R2D;
+  const am = 1 / (cosZ + 0.50572 * Math.pow(96.07995 - zen_deg, -1.6364));
+  // Hottel coefficients (clean atmosphere, sea level, "tropical")
+  const a0 = 0.4237, a1 = 0.5055, k = 0.2711;
+  const tb = a0 + a1 * Math.exp(-k * am);  // beam transmittance
+  const td = 0.2710 - 0.2939 * tb;          // diffuse fraction (Liu-Jordan)
+  const dni = Math.max(0, I0 * tb);
+  const dhi = Math.max(0, I0 * td * cosZ);
+  const ghi = dni * cosZ + dhi;
+  return { ghi, dni, dhi };
+}
+
+// =====================================================================
+// ICOSPHERE GEOMETRY
+// =====================================================================
+function buildIcosphere(radius, subdivisions) {
+  const t = (1 + Math.sqrt(5)) / 2;
+  let verts = [
+    [-1,t,0],[1,t,0],[-1,-t,0],[1,-t,0],
+    [0,-1,t],[0,1,t],[0,-1,-t],[0,1,-t],
+    [t,0,-1],[t,0,1],[-t,0,-1],[-t,0,1]
+  ].map(v => normalize(v));
+  let faces = [
+    [0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],
+    [1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],
+    [3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],
+    [4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]
+  ];
+  for (let s = 0; s < subdivisions; s++) {
+    const cache = new Map();
+    const newFaces = [];
+    function mid(a, b) {
+      const k = a < b ? `${a}_${b}` : `${b}_${a}`;
+      if (cache.has(k)) return cache.get(k);
+      const m = normalize([
+        (verts[a][0]+verts[b][0])/2,
+        (verts[a][1]+verts[b][1])/2,
+        (verts[a][2]+verts[b][2])/2
+      ]);
+      verts.push(m);
+      const idx = verts.length - 1;
+      cache.set(k, idx);
+      return idx;
+    }
+    for (const f of faces) {
+      const ab = mid(f[0], f[1]);
+      const bc = mid(f[1], f[2]);
+      const ca = mid(f[2], f[0]);
+      newFaces.push([f[0], ab, ca]);
+      newFaces.push([f[1], bc, ab]);
+      newFaces.push([f[2], ca, bc]);
+      newFaces.push([ab, bc, ca]);
+    }
+    faces = newFaces;
+  }
+  // Per-face: center, normal (outward), area
+  const centers = new Float32Array(faces.length * 3);
+  const normals = new Float32Array(faces.length * 3);
+  const areas = new Float32Array(faces.length);
+  for (let i = 0; i < faces.length; i++) {
+    const [a,b,c] = faces[i];
+    const va = verts[a], vb = verts[b], vc = verts[c];
+    const cx = (va[0]+vb[0]+vc[0])/3;
+    const cy = (va[1]+vb[1]+vc[1])/3;
+    const cz = (va[2]+vb[2]+vc[2])/3;
+    centers[i*3]   = cx * radius;
+    centers[i*3+1] = cy * radius;
+    centers[i*3+2] = cz * radius;
+    // Normal = normalized centroid direction (for icosphere this is correct outward normal)
+    const m = Math.hypot(cx, cy, cz);
+    normals[i*3]   = cx / m;
+    normals[i*3+1] = cy / m;
+    normals[i*3+2] = cz / m;
+    // Area
+    const ax = (vb[0]-va[0])*radius, ay = (vb[1]-va[1])*radius, az = (vb[2]-va[2])*radius;
+    const bx = (vc[0]-va[0])*radius, by = (vc[1]-va[1])*radius, bz = (vc[2]-va[2])*radius;
+    const cxA = ay*bz - az*by, cyA = az*bx - ax*bz, czA = ax*by - ay*bx;
+    areas[i] = 0.5 * Math.hypot(cxA, cyA, czA);
+  }
+  // Scale verts
+  const scaled = verts.map(v => [v[0]*radius, v[1]*radius, v[2]*radius]);
+  return { vertices: scaled, faces, centers, normals, areas, n_faces: faces.length, radius };
+}
+
+// =====================================================================
+// PHYSICAL CELLS ON SPHERE (Fibonacci distribution — uniform on sphere)
+// =====================================================================
+// Distributes nCells points on the sphere using the golden-angle Fibonacci spiral,
+// which gives the most uniform spacing achievable for arbitrary N. Each cell gets
+// a position, outward normal, and a tangent frame (u, v) in which the 52×52 mm
+// square cell sits.
+function buildCellsOnSphere(radius, nCells, cellSize) {
+  const positions = new Float32Array(nCells * 3);   // sphere-local (origin at sphere centre)
+  const normals   = new Float32Array(nCells * 3);   // outward unit vectors
+  const u_axes    = new Float32Array(nCells * 3);   // tangent direction 1
+  const v_axes    = new Float32Array(nCells * 3);   // tangent direction 2 (= n × u)
+  const phi_inc = Math.PI * (3.0 - Math.sqrt(5.0));  // golden angle ≈ 137.5°
+
+  for (let i = 0; i < nCells; i++) {
+    // Uniform y-distribution from +1 to -1 (each "ring" gets equal area band)
+    const y = nCells === 1 ? 0 : 1 - (i / (nCells - 1)) * 2;
+    const r = Math.sqrt(Math.max(0, 1 - y*y));
+    const theta = phi_inc * i;
+    const x = Math.cos(theta) * r;
+    const z = Math.sin(theta) * r;
+
+    positions[i*3]   = x * radius;
+    positions[i*3+1] = y * radius;
+    positions[i*3+2] = z * radius;
+    normals[i*3]   = x;
+    normals[i*3+1] = y;
+    normals[i*3+2] = z;
+
+    // Tangent u: prefer horizontal-ish (perpendicular to both normal and world Y).
+    // u = normalize(normal × world_up) gives a horizontal vector unless near the poles.
+    // normal × (0,1,0) = (z, 0, -x)
+    let ux = z, uy = 0, uz = -x;
+    let um = Math.hypot(ux, uy, uz);
+    if (um < 1e-3) {
+      // Near the pole: pick X axis as a fallback tangent
+      ux = 1; uy = 0; uz = 0; um = 1;
+    }
+    ux /= um; uz /= um;
+    u_axes[i*3] = ux; u_axes[i*3+1] = uy; u_axes[i*3+2] = uz;
+
+    // v = normal × u (gives the other tangent direction)
+    v_axes[i*3]   = y*uz - z*uy;
+    v_axes[i*3+1] = z*ux - x*uz;
+    v_axes[i*3+2] = x*uy - y*ux;
+  }
+
+  return {
+    positions, normals, u_axes, v_axes,
+    cell_size: cellSize,
+    cell_area: cellSize * cellSize,
+    n_cells: nCells,
+    radius,
+    sphere_surface: 4 * Math.PI * radius * radius,
+  };
+}
+
+// =====================================================================
+// REFLECTOR GEOMETRY BUILDERS
+// =====================================================================
+// All reflectors share the same output contract:
+//   { triangles: [[v1,v2,v3], ...], area: number, mesh: { positions, indices } }
+// where triangles are world-space triangles for ray tracing, and `mesh` is for Three.js.
+// All reflectors are centered at origin with the +Y axis pointing UP and the dish opening
+// pointing toward +Y (so light from above falls into the dish).
+
+// Hemispherical bowl (partial sphere shell)
+function buildBowlHemisphere(rBowl, rimCovDeg) {
+  const halfRimRad = rimCovDeg * D2R / 2;
+  const phiStart = Math.PI - halfRimRad;  // Three.js phi (from +Y); PI-halfRim..PI fills from rim down to bottom
+  const phiEnd = Math.PI;
+  const segPhi = Math.max(8, Math.ceil(48 * halfRimRad / Math.PI));
+  const segTheta = 48;
+  const verts = [];
+  for (let i = 0; i <= segPhi; i++) {
+    const phi = lerp(phiStart, phiEnd, i / segPhi);
+    const sinP = Math.sin(phi), cosP = Math.cos(phi);
+    for (let j = 0; j <= segTheta; j++) {
+      const theta = (j / segTheta) * 2 * Math.PI;
+      verts.push([rBowl*sinP*Math.cos(theta), rBowl*cosP, rBowl*sinP*Math.sin(theta)]);
+    }
+  }
+  const tris = [];
+  const stride = segTheta + 1;
+  for (let i = 0; i < segPhi; i++) {
+    for (let j = 0; j < segTheta; j++) {
+      const a=i*stride+j, b=a+1, c=a+stride, d=c+1;
+      tris.push([verts[a], verts[c], verts[b]]);
+      tris.push([verts[b], verts[c], verts[d]]);
+    }
+  }
+  const area = 2 * Math.PI * rBowl * rBowl * (1 - Math.cos(halfRimRad));
+  return {
+    triangles: tris,
+    area,
+    mesh: { kind: 'hemisphere', rBowl, halfRimRad, phiStart, phiLength: halfRimRad },
+  };
+}
+
+// Parabolic dish: y = -d + (r²/(4f)),  with rim at r = D/2 and apex at y = -depth.
+// Standard parabola shape z² = 4·f·(y+depth). We orient with apex at the bottom (-y).
+function buildBowlParabolic(apertureDia, focalLength) {
+  const R = apertureDia / 2;
+  const depth = (R * R) / (4 * focalLength);   // apex sits this far below rim
+  // Place apex at y = 0, rim at y = depth, so rim is at the top — wait, we want rim at TOP and apex at BOTTOM.
+  // Use apex at y = -depth, rim at y = 0. Then a point at radius r has y_local = (r²/(4f)) - depth.
+  const segR = 28;
+  const segTheta = 48;
+  const verts = [];
+  for (let i = 0; i <= segR; i++) {
+    const r = (i / segR) * R;
+    const y = (r * r) / (4 * focalLength) - depth;
+    for (let j = 0; j <= segTheta; j++) {
+      const theta = (j / segTheta) * 2 * Math.PI;
+      verts.push([r*Math.cos(theta), y, r*Math.sin(theta)]);
+    }
+  }
+  const tris = [];
+  const stride = segTheta + 1;
+  for (let i = 0; i < segR; i++) {
+    for (let j = 0; j < segTheta; j++) {
+      const a=i*stride+j, b=a+1, c=a+stride, d=c+1;
+      tris.push([verts[a], verts[c], verts[b]]);
+      tris.push([verts[b], verts[c], verts[d]]);
+    }
+  }
+  // Surface area of a paraboloid of revolution (analytical):
+  // A = (π/(6·f²)) × [ (R² + 4f²)^(3/2) - (4f²)^(3/2) ]
+  const f = focalLength;
+  const area = (Math.PI / (6 * f * f)) * (Math.pow(R*R + 4*f*f, 1.5) - Math.pow(4*f*f, 1.5));
+  return { triangles: tris, area, mesh: { kind: 'parabolic', apertureDia, focalLength, depth }, depth };
+}
+
+// Spherical-cap dish: a portion of a sphere. Aperture diameter D and depth d uniquely define it.
+// Radius of curvature: Rc = (D²/4 + d²) / (2d).
+// Center of curvature is below the rim plane by (Rc - d).
+// Apex at y = 0 (bottom), rim at y = d.
+function buildBowlSphericalCap(apertureDia, capDepth) {
+  const D = apertureDia, d = capDepth;
+  const Rc = (D*D/4 + d*d) / (2*d);
+  const yCenter = d - Rc;  // y of sphere centre (below the rim)
+  // Cap subtends half-angle alpha where cos(alpha) = (Rc - d) / Rc
+  const halfAngle = Math.acos((Rc - d) / Rc);
+  const segPhi = 28, segTheta = 48;
+  const verts = [];
+  // Parameterize: phi=0 at apex (bottom of cap, pointing down i.e. -y from sphere centre),
+  // phi=halfAngle at rim. Sphere centre is at (0, yCenter, 0), so a point on sphere at phi,theta is:
+  //   x = Rc · sin(phi) · cos(theta)
+  //   y = yCenter + Rc · (-cos(phi))  [apex at phi=0 → y = yCenter - Rc = d - 2Rc... wait]
+  // Re-derive: I want apex (lowest point of cap) at y=0, and rim at y=d.
+  // Let sphere centre be at y = d - Rc (which is yCenter; this is negative since Rc > d).
+  // A point on sphere with polar angle phi from -Y axis: y = yCenter - Rc·cos(phi).
+  // At phi=0:    y = yCenter - Rc     = (d - Rc) - Rc = d - 2Rc. That's wrong.
+  // Try: polar angle phi from +Y axis, point at y = yCenter + Rc·cos(phi).
+  // At phi=π (pointing -Y): y = yCenter - Rc = d - 2Rc. Still wrong.
+  // The issue: I want the bottom of the cap. Let me parameterize directly.
+  // Rim: at y = d, radius = D/2.
+  // Apex: at y = 0, radius = 0.
+  // Sphere centre is somewhere on the y-axis. Distance from centre to rim = distance from centre to apex = Rc.
+  // If centre at y = yc, then (yc - 0)² + 0² = Rc² → yc = ±Rc; and (yc - d)² + (D/2)² = Rc².
+  // Take yc = Rc (centre above rim doesn't make sense for a downward-opening cap, but algebraically...)
+  // Actually for a dish opening UPWARD with apex at BOTTOM, the centre of curvature is ABOVE the apex and ABOVE the rim.
+  // So yc > d > 0. Then yc² = Rc² → yc = Rc. Check: (Rc - d)² + (D/2)² = Rc² → Rc² - 2·Rc·d + d² + D²/4 = Rc² → Rc = (d² + D²/4)/(2d) ✓
+  // So sphere centre is at y = Rc.
+  const ycSphere = Rc;
+  // Points: y(phi) = ycSphere - Rc·cos(phi), where phi=0 → apex (y=0), phi=halfAngle → rim (y=d).
+  for (let i = 0; i <= segPhi; i++) {
+    const phi = (i / segPhi) * halfAngle;
+    const sinP = Math.sin(phi), cosP = Math.cos(phi);
+    const y = ycSphere - Rc * cosP;
+    const r = Rc * sinP;
+    for (let j = 0; j <= segTheta; j++) {
+      const theta = (j / segTheta) * 2 * Math.PI;
+      verts.push([r*Math.cos(theta), y, r*Math.sin(theta)]);
+    }
+  }
+  const tris = [];
+  const stride = segTheta + 1;
+  for (let i = 0; i < segPhi; i++) {
+    for (let j = 0; j < segTheta; j++) {
+      const a=i*stride+j, b=a+1, c=a+stride, dd=c+1;
+      tris.push([verts[a], verts[c], verts[b]]);
+      tris.push([verts[b], verts[c], verts[dd]]);
+    }
+  }
+  // Spherical cap area: A = 2·π·Rc·d
+  const area = 2 * Math.PI * Rc * d;
+  return { triangles: tris, area, mesh: { kind: 'spherical_cap', apertureDia, capDepth, Rc }, Rc };
+}
+
+// Conical (truncated cone): straight walls between top and bottom circles.
+function buildBowlConical(topDia, botDia, height) {
+  const Rt = topDia / 2, Rb = botDia / 2;
+  // Bottom circle at y=0, top circle at y=height.
+  const segH = 16, segTheta = 48;
+  const verts = [];
+  for (let i = 0; i <= segH; i++) {
+    const t = i / segH;
+    const r = Rb + (Rt - Rb) * t;
+    const y = height * t;
+    for (let j = 0; j <= segTheta; j++) {
+      const theta = (j / segTheta) * 2 * Math.PI;
+      verts.push([r*Math.cos(theta), y, r*Math.sin(theta)]);
+    }
+  }
+  const tris = [];
+  const stride = segTheta + 1;
+  for (let i = 0; i < segH; i++) {
+    for (let j = 0; j < segTheta; j++) {
+      const a=i*stride+j, b=a+1, c=a+stride, dd=c+1;
+      tris.push([verts[a], verts[c], verts[b]]);
+      tris.push([verts[b], verts[c], verts[dd]]);
+    }
+  }
+  // Lateral surface area of frustum: π·(Rt+Rb)·slant, slant=√((Rt-Rb)²+h²)
+  const slant = Math.hypot(Rt - Rb, height);
+  const area = Math.PI * (Rt + Rb) * slant;
+  // Wall angle from vertical: atan((Rt-Rb)/height)
+  const wallAngleDeg = Math.atan2(Rt - Rb, height) * R2D;
+  return { triangles: tris, area, mesh: { kind: 'conical', topDia, botDia, height, slant }, wallAngleDeg };
+}
+
+// Dispatch: build the right reflector based on shape, positioned so its "rest" lies below the sphere centre.
+// Returns { triangles, area, mesh, world_y_offset } where world_y_offset is added to all y coords for placement.
+function buildReflector(shape, sphereParams, sphereR) {
+  const refl = params.reflector;
+  const sphereCY = params.sphere.centreHeight + sphereR;
+  let result;
+  if (shape === 'hemisphere') {
+    const rBowl = sphereR + refl.hemisphere.gap;
+    result = buildBowlHemisphere(rBowl, refl.hemisphere.rimCoverageDeg);
+    // The hemisphere is built centered at origin (sphere centre); offset to sphereCY.
+    result.yOffset = sphereCY;
+  } else if (shape === 'parabolic') {
+    result = buildBowlParabolic(refl.parabolic.apertureDia, refl.parabolic.focalLength);
+    // Place rim level with sphere bottom (sphereCY - sphereR) so the dish hugs the lower hemisphere.
+    // Rim of paraboloid is at y=0 in local coords; apex at y=-depth.
+    result.yOffset = (sphereCY - sphereR) + 0.02;  // tiny gap
+  } else if (shape === 'spherical_cap') {
+    result = buildBowlSphericalCap(refl.spherical_cap.apertureDia, refl.spherical_cap.capDepth);
+    // Cap apex at y=0 local; place apex on the ground (or just below sphere).
+    result.yOffset = Math.max(0.05, (sphereCY - sphereR) - refl.spherical_cap.capDepth + 0.05);
+  } else if (shape === 'conical') {
+    result = buildBowlConical(refl.conical.topDia, refl.conical.botDia, refl.conical.height);
+    // Bottom at y=0 local; place top ring level with sphere bottom.
+    result.yOffset = Math.max(0.05, (sphereCY - sphereR) - refl.conical.height + 0.02);
+  }
+  // Apply yOffset to all triangles (for the ray tracer) — we mutate in place to keep mesh data world-space.
+  for (let i = 0; i < result.triangles.length; i++) {
+    for (let j = 0; j < 3; j++) {
+      result.triangles[i][j] = [
+        result.triangles[i][j][0],
+        result.triangles[i][j][1] + result.yOffset,
+        result.triangles[i][j][2],
+      ];
+    }
+  }
+  return result;
+}
+
+// =====================================================================
+// RAY-TRIANGLE INTERSECTION (Möller-Trumbore)
+// =====================================================================
+function rayHitsAnyTriangle(origin, dir, triangles) {
+  const EPS = 1e-7;
+  for (let t = 0; t < triangles.length; t++) {
+    const tri = triangles[t];
+    const v0 = tri[0], v1 = tri[1], v2 = tri[2];
+    const e1x = v1[0]-v0[0], e1y = v1[1]-v0[1], e1z = v1[2]-v0[2];
+    const e2x = v2[0]-v0[0], e2y = v2[1]-v0[1], e2z = v2[2]-v0[2];
+    // h = dir × e2
+    const hx = dir[1]*e2z - dir[2]*e2y;
+    const hy = dir[2]*e2x - dir[0]*e2z;
+    const hz = dir[0]*e2y - dir[1]*e2x;
+    const a = e1x*hx + e1y*hy + e1z*hz;
+    if (a > -EPS && a < EPS) continue;
+    const f = 1.0 / a;
+    const sx = origin[0]-v0[0], sy = origin[1]-v0[1], sz = origin[2]-v0[2];
+    const u = f * (sx*hx + sy*hy + sz*hz);
+    if (u < 0 || u > 1) continue;
+    // q = s × e1
+    const qx = sy*e1z - sz*e1y;
+    const qy = sz*e1x - sx*e1z;
+    const qz = sx*e1y - sy*e1x;
+    const v = f * (dir[0]*qx + dir[1]*qy + dir[2]*qz);
+    if (v < 0 || u + v > 1) continue;
+    const tHit = f * (e2x*qx + e2y*qy + e2z*qz);
+    if (tHit > EPS) return true;
+  }
+  return false;
+}
+
+// Sphere intersection (much faster than per-triangle)
+// origin and direction; returns true if ray hits sphere of given radius centered at sphereCenter.
+function rayHitsSphere(origin, dir, sphereCenter, radius) {
+  const ocx = origin[0]-sphereCenter[0];
+  const ocy = origin[1]-sphereCenter[1];
+  const ocz = origin[2]-sphereCenter[2];
+  const b = ocx*dir[0] + ocy*dir[1] + ocz*dir[2];
+  const c = ocx*ocx + ocy*ocy + ocz*ocz - radius*radius;
+  const disc = b*b - c;
+  if (disc < 0) return false;
+  const sqrtD = Math.sqrt(disc);
+  const t1 = -b - sqrtD;
+  return t1 > 1e-6;
+}
+
+// Closest-hit ray-bowl intersection — returns { x,y,z, nx,ny,nz } at the hit or null.
+// The returned normal is oriented to face back toward the cell (reflective side).
+function rayClosestBowlHit(origin, dir, triangles) {
+  const EPS = 1e-7;
+  let bestT = Infinity;
+  let bestTri = -1;
+  for (let t = 0; t < triangles.length; t++) {
+    const tri = triangles[t];
+    const v0 = tri[0], v1 = tri[1], v2 = tri[2];
+    const e1x = v1[0]-v0[0], e1y = v1[1]-v0[1], e1z = v1[2]-v0[2];
+    const e2x = v2[0]-v0[0], e2y = v2[1]-v0[1], e2z = v2[2]-v0[2];
+    const hx = dir[1]*e2z - dir[2]*e2y;
+    const hy = dir[2]*e2x - dir[0]*e2z;
+    const hz = dir[0]*e2y - dir[1]*e2x;
+    const a = e1x*hx + e1y*hy + e1z*hz;
+    if (a > -EPS && a < EPS) continue;
+    const f = 1.0 / a;
+    const sxr = origin[0]-v0[0], syr = origin[1]-v0[1], szr = origin[2]-v0[2];
+    const u = f * (sxr*hx + syr*hy + szr*hz);
+    if (u < 0 || u > 1) continue;
+    const qx = syr*e1z - szr*e1y;
+    const qy = szr*e1x - sxr*e1z;
+    const qz = sxr*e1y - syr*e1x;
+    const v = f * (dir[0]*qx + dir[1]*qy + dir[2]*qz);
+    if (v < 0 || u + v > 1) continue;
+    const tHit = f * (e2x*qx + e2y*qy + e2z*qz);
+    if (tHit > EPS && tHit < bestT) { bestT = tHit; bestTri = t; }
+  }
+  if (bestTri < 0) return null;
+  const tri = triangles[bestTri];
+  const hx = origin[0] + dir[0]*bestT;
+  const hy = origin[1] + dir[1]*bestT;
+  const hz = origin[2] + dir[2]*bestT;
+  const e1x = tri[1][0]-tri[0][0], e1y = tri[1][1]-tri[0][1], e1z = tri[1][2]-tri[0][2];
+  const e2x = tri[2][0]-tri[0][0], e2y = tri[2][1]-tri[0][1], e2z = tri[2][2]-tri[0][2];
+  let nx = e1y*e2z - e1z*e2y, ny = e1z*e2x - e1x*e2z, nz = e1x*e2y - e1y*e2x;
+  const m = Math.hypot(nx, ny, nz); nx/=m; ny/=m; nz/=m;
+  // Orient normal toward the cell (reflective side faces back at incoming ray)
+  if (nx*dir[0] + ny*dir[1] + nz*dir[2] > 0) { nx = -nx; ny = -ny; nz = -nz; }
+  return { x: hx, y: hy, z: hz, nx, ny, nz };
+}
+
+// =====================================================================
+// IAM (incidence angle modifier — ASHRAE)
+// =====================================================================
+function iam_ashrae(cosAOI, ar) {
+  ar = ar || 0.16;
+  if (cosAOI < 1e-6) return 0;
+  return clamp(1 - ar * (1/cosAOI - 1), 0, 1);
+}
+
+// =====================================================================
+// PRECOMPUTE BOWL VISIBILITY (fraction of hemisphere viewing the bowl)
+// =====================================================================
+const N_BOWL_SAMPLES = 32;
+function precomputeBowlVisibility(cellData, bowlTris, sphereCY) {
+  const N = cellData.n_cells;
+  const visibility = new Float32Array(N);
+  // Per-cell array of hit info per ray (or null if ray missed bowl). Used by
+  // computeCellPOA to evaluate per-bowl-point illumination including sphere-cast shadow.
+  const hits = new Array(N);
+
+  const samples = [];
+  for (let i = 0; i < N_BOWL_SAMPLES; i++) {
+    const u1 = Math.random();
+    const u2 = Math.random();
+    const cosT = Math.sqrt(1 - u1);
+    const sinT = Math.sqrt(u1);
+    const phi = 2 * Math.PI * u2;
+    samples.push([sinT * Math.cos(phi), sinT * Math.sin(phi), cosT]);
+  }
+
+  for (let i = 0; i < N; i++) {
+    const cx = cellData.positions[i*3];
+    const cy = cellData.positions[i*3+1] + sphereCY;
+    const cz = cellData.positions[i*3+2];
+    const nx = cellData.normals[i*3], ny = cellData.normals[i*3+1], nz = cellData.normals[i*3+2];
+    let tx, ty, tz;
+    if (Math.abs(nx) < 0.9) { tx = 1; ty = 0; tz = 0; }
+    else { tx = 0; ty = 1; tz = 0; }
+    let bx = ny*tz - nz*ty, by = nz*tx - nx*tz, bz = nx*ty - ny*tx;
+    let bm = Math.hypot(bx, by, bz); bx/=bm; by/=bm; bz/=bm;
+    tx = by*nz - bz*ny; ty = bz*nx - bx*nz; tz = bx*ny - by*nx;
+
+    let hitCount = 0;
+    const cellHits = new Array(N_BOWL_SAMPLES);
+    const origin = [cx + nx*1e-4, cy + ny*1e-4, cz + nz*1e-4];
+    for (let s = 0; s < N_BOWL_SAMPLES; s++) {
+      const sm = samples[s];
+      const dx = tx*sm[0] + bx*sm[1] + nx*sm[2];
+      const dy = ty*sm[0] + by*sm[1] + ny*sm[2];
+      const dz = tz*sm[0] + bz*sm[1] + nz*sm[2];
+      const hit = rayClosestBowlHit(origin, [dx, dy, dz], bowlTris);
+      cellHits[s] = hit;
+      if (hit) hitCount++;
+    }
+    visibility[i] = hitCount / N_BOWL_SAMPLES;
+    hits[i] = cellHits;
+  }
+  return { visibility, hits };
+}
+
+// =====================================================================
+// CELL POA COMPUTATION
+// =====================================================================
+function computeCellPOA(cellData, sun_vec, dni, dhi, ghi, sphereRadius, sphereCY,
+                       bowlInfo, bowlAlbedo, bowlEnabled) {
+  const N = cellData.n_cells;
+  const poa = new Float32Array(N);
+  if (sun_vec[2] <= 0) return poa;
+
+  // Coordinate-frame conversion: sun_vec is ENU (east, north, up); cell normals are
+  // in Three.js Y-up world coords. Map ENU → Y-up: x=east, y=up, z=-north.
+  const sx = sun_vec[0];
+  const sy = sun_vec[2];
+  const sz = -sun_vec[1];
+
+  // Sphere world centre (for shadow test of bowl points)
+  const scy = sphereCY;
+  const r2 = sphereRadius * sphereRadius;
+
+  for (let i = 0; i < N; i++) {
+    const nx = cellData.normals[i*3];
+    const ny = cellData.normals[i*3+1];
+    const nz = cellData.normals[i*3+2];
+
+    const cosAOI = nx*sx + ny*sy + nz*sz;
+    let beam = 0;
+    if (cosAOI > 0) beam = dni * cosAOI * iam_ashrae(cosAOI);
+
+    const skyVF = clamp((1 + ny) / 2, 0, 1);
+    const groundVF = clamp((1 - ny) / 2, 0, 1);
+    const diffuse = dhi * skyVF;
+    let ground = ghi * 0.25 * groundVF;
+
+    if (bowlEnabled && bowlInfo) {
+      const bvf = bowlInfo.visibility[i];
+      const cellHits = bowlInfo.hits[i];
+      // Per-hit-point bowl illumination with sphere-cast shadow test.
+      // For each ray sample from this cell that hit the bowl, evaluate the
+      // irradiance arriving at the hit point: beam (only if the sphere doesn't
+      // block the sun ray from the bowl point) + a simplified diffuse term.
+      // The Lambertian re-emission factor and the MC normalization give:
+      //   bowl_contribution = (α / N_samples) × Σ_{rays that hit bowl} E(P_s)
+      let bowlContribAccum = 0;
+      for (let s = 0; s < N_BOWL_SAMPLES; s++) {
+        const hit = cellHits[s];
+        if (!hit) continue;
+        const cosBowlSun = hit.nx*sx + hit.ny*sy + hit.nz*sz;
+        // Diffuse on bowl point: proportional to the upward-facing component of its normal
+        const bowlSkyVF = clamp((1 + hit.ny) / 2, 0, 1);
+        let bowlE = dhi * bowlSkyVF;
+        if (cosBowlSun > 0) {
+          // Shadow test: does the sphere block the sun ray from this bowl point?
+          const ocx = hit.x - 0;       // sphere world centre is (0, scy, 0)
+          const ocy = hit.y - scy;
+          const ocz = hit.z - 0;
+          const b = ocx*sx + ocy*sy + ocz*sz;
+          const c = ocx*ocx + ocy*ocy + ocz*ocz - r2;
+          const disc = b*b - c;
+          let shadowed = false;
+          if (disc > 0) {
+            const tNear = -b - Math.sqrt(disc);
+            if (tNear > 0.001) shadowed = true;
+          }
+          if (!shadowed) bowlE += dni * cosBowlSun;
+        }
+        bowlContribAccum += bowlAlbedo * bowlE;
+      }
+      const bowlContrib = bowlContribAccum / N_BOWL_SAMPLES;
+      // Combine with ground: the bvf fraction of the cell's hemisphere is now
+      // taken by the bowl (replacing the corresponding ground portion).
+      ground = ground * (1 - bvf) + bowlContrib;
+    }
+    poa[i] = beam + diffuse + ground;
+  }
+  return poa;
+}
+
+// =====================================================================
+// FAIMAN THERMAL MODEL
+// =====================================================================
+function cellTemp(tAmb, poa, wind, U0, U1) {
+  return tAmb + poa / (U0 + U1 * wind);
+}
+
+// =====================================================================
+// SPHERE TOTAL POWER
+// =====================================================================
+// Uses shared cell spec (cell.size, cell.pmp, cell.tempCoef).
+// Each "face" in the icosphere mesh is just a display facet — the actual
+// number of physical cells is params.sphere.nCells, distributed proportionally
+// to face area weighted by cell coverage.
+function spherePower(cellData, poa, tAmb, wind, cellSpec) {
+  // Sphere power = sum over actual physical cells. Each cell has fixed area cellSpec.size².
+  // Per-cell efficiency derates with temperature; no system-level mismatch fudge.
+  const cellArea = cellData.cell_area;
+  const etaSTC = cellSpec.pmp / (cellArea * G_REF);
+
+  let total = 0, poaSum = 0, tSum = 0;
+  for (let i = 0; i < cellData.n_cells; i++) {
+    const g = poa[i];
+    const T = cellTemp(tAmb, g, wind, U0_SPHERE, U1_SPHERE);
+    const eta = etaSTC * (1 + cellSpec.tempCoef * (T - T_REF_K));
+    total += eta * g * cellArea;
+    poaSum += g;
+    tSum += T;
+  }
+  return {
+    power: total,
+    poa_avg: poaSum / cellData.n_cells,
+    t_avg: tSum / cellData.n_cells,
+    coverage: cellData.n_cells * cellArea / cellData.sphere_surface,
+    etaSTC,
+  };
+}
+
+// =====================================================================
+// FLAT POWER
+// =====================================================================
+function flatPower(sun_vec, dni, dhi, ghi, tAmb, wind, params, cellSpec) {
+  // Panel normal in ENU coords (east, north, up).
+  // Azimuth from north, clockwise (0=N, 90=E, 180=S, 270=W).
+  // Facing direction: (sin(az), cos(az), 0). az=180 (S) → (0,-1,0) ✓
+  // Normal = cos(tilt)·up + sin(tilt)·facing.
+  const tilt = params.tilt * D2R;
+  const az = params.azimuth * D2R;
+  const nx = Math.sin(tilt) * Math.sin(az);
+  const ny = Math.sin(tilt) * Math.cos(az);
+  const nz = Math.cos(tilt);
+
+  const cosAOI = clamp(nx * sun_vec[0] + ny * sun_vec[1] + nz * sun_vec[2], -1, 1);
+  const beam = cosAOI > 0 ? dni * cosAOI * iam_ashrae(cosAOI) : 0;
+  const skyVF = (1 + nz) / 2;
+  const diffuse = dhi * skyVF;
+  const groundVF = (1 - nz) / 2;
+  const ground = ghi * 0.25 * groundVF;
+  const poa = beam + diffuse + ground;
+  const T = cellTemp(tAmb, poa, wind, U0_FLAT, U1_FLAT);
+  const cellArea = cellSpec.size * cellSpec.size;
+  const etaSTC = cellSpec.pmp / (cellArea * G_REF);
+  const eta = etaSTC * (1 + cellSpec.tempCoef * (T - T_REF_K));
+  const area = params.cells * cellArea;
+  return { power: eta * poa * area, poa, t: T, normal: [nx, ny, nz] };
+}
+
+// =====================================================================
+// COLORMAP (inferno-ish)
+// =====================================================================
+function colormap(t) {
+  t = clamp(t, 0, 1);
+  const stops = [
+    [0.00, 0.04, 0.02, 0.16],
+    [0.20, 0.18, 0.07, 0.36],
+    [0.45, 0.55, 0.13, 0.40],
+    [0.65, 0.85, 0.32, 0.30],
+    [0.85, 0.96, 0.65, 0.25],
+    [1.00, 1.00, 0.97, 0.78],
+  ];
+  for (let i = 0; i < stops.length-1; i++) {
+    const a = stops[i], b = stops[i+1];
+    if (t <= b[0]) {
+      const f = (t - a[0]) / (b[0] - a[0]);
+      return [lerp(a[1],b[1],f), lerp(a[2],b[2],f), lerp(a[3],b[3],f)];
+    }
+  }
+  return stops[stops.length-1].slice(1);
+}
+
+// =====================================================================
+// THREE.JS SCENE
+// =====================================================================
+const canvas = document.getElementById('scene');
+const scenePane = canvas.parentElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050810);
+scene.fog = new THREE.Fog(0x050810, 6, 25);
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+scene.add(new THREE.AmbientLight(0xc8d4e8, 0.55));
+const keyLight = new THREE.DirectionalLight(0xfff2d6, 0.9);
+keyLight.position.set(4, 8, 6);
+keyLight.castShadow = true;
+// Shadow frustum sized to cover the sphere + reflector region.
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.left = -2.5;
+keyLight.shadow.camera.right = 2.5;
+keyLight.shadow.camera.top = 2.5;
+keyLight.shadow.camera.bottom = -2.5;
+keyLight.shadow.camera.near = 0.1;
+keyLight.shadow.camera.far = 25;
+keyLight.shadow.bias = -0.0008;
+keyLight.shadow.normalBias = 0.01;
+// Aim the shadow camera at the sphere centre so the shadow follows the sphere.
+keyLight.target.position.set(0, 0.8, 0);
+scene.add(keyLight);
+scene.add(keyLight.target);
+scene.add((() => {
+  const fl = new THREE.DirectionalLight(0x6680aa, 0.3);
+  fl.position.set(-4, 3, -4);
+  return fl;
+})());
+
+// Ground
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(8, 48),
+  new THREE.MeshLambertMaterial({ color: 0x1a1d24, side: THREE.DoubleSide })
+);
+ground.rotation.x = -Math.PI/2;
+scene.add(ground);
+
+// Compass tick markers
+const compassG = new THREE.Group();
+{
+  const labels = [['N',0],['E',90],['S',180],['W',270]];
+  for (const [lbl, d] of labels) {
+    const a = d * D2R;
+    const r = 1.8;
+    const tickG = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(Math.sin(a)*r, 0.001, -Math.cos(a)*r),
+      new THREE.Vector3(Math.sin(a)*(r+0.15), 0.001, -Math.cos(a)*(r+0.15))
+    ]);
+    compassG.add(new THREE.Line(tickG, new THREE.LineBasicMaterial({ color: 0x4a5a6e })));
+  }
+}
+scene.add(compassG);
+
+// Containers for dynamic objects
+let sphereBase = null;          // smooth gray base sphere (Styrofoam look)
+let sphereCells = null;         // sphere cell squares mesh (colored by POA)
+let sphereData = null;          // cell data (positions, normals, tangents)
+let bowlMeshInner = null, bowlMeshOuter = null, bowlData = null;
+let flatGroup = null;           // group containing all flat panel parts
+let flatCells = null;           // flat panel cell mesh (colored by POA)
+let sampleSunGroup = null;
+let liveSunGroup = null, sunArc = null, sunRay = null;
+let reflectorRayGroup = null;
+let showReflectorRays = false;
+
+// =====================================================================
+// REBUILD GEOMETRY
+// =====================================================================
+function rebuildSphere() {
+  if (sphereBase) { scene.remove(sphereBase); sphereBase.geometry.dispose(); sphereBase = null; }
+  if (sphereCells) { scene.remove(sphereCells); sphereCells.geometry.dispose(); sphereCells = null; }
+
+  const r = params.sphere.diameter / 2;
+  const sphereCY = params.sphere.centreHeight + r;
+
+  // 1) Build cell data — 450 (or whatever) cells distributed on the sphere using Fibonacci spacing.
+  sphereData = buildCellsOnSphere(r, params.sphere.nCells, params.cell.size);
+
+  // 2) Underlying base sphere (Styrofoam-like matte surface, slightly smaller than the cell layer
+  //    so cells sit just above it without z-fighting).
+  const baseGeom = new THREE.SphereGeometry(r * 0.997, 48, 32);
+  sphereBase = new THREE.Mesh(baseGeom, new THREE.MeshStandardMaterial({
+    color: 0x2a2a2e, roughness: 0.92, metalness: 0.0, flatShading: false
+  }));
+  sphereBase.position.y = sphereCY;
+  sphereBase.castShadow = true;
+  scene.add(sphereBase);
+
+  // 3) Cell squares — render each cell as a small flat square in its tangent plane.
+  //    Use 0.92× cellSize visually so neighbouring cells show a small gap (matches the physical
+  //    setup where cells don't tile perfectly on a curved surface). Simulation still uses full size.
+  const N = sphereData.n_cells;
+  const halfSize = sphereData.cell_size * 0.46;   // 0.92× / 2
+  const offset = r * 0.005;                        // small lift above base sphere
+  const positions = new Float32Array(N * 18);     // 6 verts per cell × 3 components
+  const colors = new Float32Array(N * 18);
+  const baseColor = [0.16, 0.20, 0.30];           // dark blue-grey for unlit cells
+
+  for (let i = 0; i < N; i++) {
+    const px = sphereData.positions[i*3]   + sphereData.normals[i*3]   * offset;
+    const py = sphereData.positions[i*3+1] + sphereData.normals[i*3+1] * offset + sphereCY;
+    const pz = sphereData.positions[i*3+2] + sphereData.normals[i*3+2] * offset;
+    const ux = sphereData.u_axes[i*3], uy = sphereData.u_axes[i*3+1], uz = sphereData.u_axes[i*3+2];
+    const vx = sphereData.v_axes[i*3], vy = sphereData.v_axes[i*3+1], vz = sphereData.v_axes[i*3+2];
+    // Four corners
+    const c00 = [px - halfSize*ux - halfSize*vx, py - halfSize*uy - halfSize*vy, pz - halfSize*uz - halfSize*vz];
+    const c10 = [px + halfSize*ux - halfSize*vx, py + halfSize*uy - halfSize*vy, pz + halfSize*uz - halfSize*vz];
+    const c11 = [px + halfSize*ux + halfSize*vx, py + halfSize*uy + halfSize*vy, pz + halfSize*uz + halfSize*vz];
+    const c01 = [px - halfSize*ux + halfSize*vx, py - halfSize*uy + halfSize*vy, pz - halfSize*uz + halfSize*vz];
+    // Two triangles
+    const corners = [c00, c10, c11,  c00, c11, c01];
+    for (let j = 0; j < 6; j++) {
+      positions[i*18 + j*3 + 0] = corners[j][0];
+      positions[i*18 + j*3 + 1] = corners[j][1];
+      positions[i*18 + j*3 + 2] = corners[j][2];
+      colors[i*18 + j*3 + 0] = baseColor[0];
+      colors[i*18 + j*3 + 1] = baseColor[1];
+      colors[i*18 + j*3 + 2] = baseColor[2];
+    }
+  }
+
+  const cellsGeom = new THREE.BufferGeometry();
+  cellsGeom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  cellsGeom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  cellsGeom.computeVertexNormals();
+  sphereCells = new THREE.Mesh(cellsGeom, new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.35, metalness: 0.20,
+    side: THREE.DoubleSide, flatShading: false,
+  }));
+  sphereCells.castShadow = true;
+  scene.add(sphereCells);
+}
+
+function rebuildBowl() {
+  if (bowlMeshInner) { scene.remove(bowlMeshInner); bowlMeshInner.geometry.dispose(); }
+  if (bowlMeshOuter) { scene.remove(bowlMeshOuter); bowlMeshOuter.geometry.dispose(); }
+  bowlData = null;
+  if (!params.reflector.enabled) return;
+
+  const rSphere = params.sphere.diameter / 2;
+  bowlData = buildReflector(params.reflector.shape, params.sphere, rSphere);
+
+  // Build Three.js mesh from the world-space triangles (so visual matches ray tracer exactly).
+  const tris = bowlData.triangles;
+  const positions = new Float32Array(tris.length * 9);
+  for (let i = 0; i < tris.length; i++) {
+    const t = tris[i];
+    for (let j = 0; j < 3; j++) {
+      positions[i*9 + j*3 + 0] = t[j][0];
+      positions[i*9 + j*3 + 1] = t[j][1];
+      positions[i*9 + j*3 + 2] = t[j][2];
+    }
+  }
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geom.computeVertexNormals();
+
+  // Inner (reflective) surface — render BackSide of the geometry as the silver finish.
+  bowlMeshInner = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
+    color: 0xd6dde6, roughness: 0.10, metalness: 0.95, side: THREE.BackSide,
+    transparent: true, opacity: 0.92,
+  }));
+  bowlMeshInner.receiveShadow = true;
+  scene.add(bowlMeshInner);
+
+  // Outer housing — darker FrontSide.
+  bowlMeshOuter = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
+    color: 0x4d5560, roughness: 0.6, metalness: 0.3, side: THREE.FrontSide,
+    transparent: true, opacity: 0.7,
+  }));
+  bowlMeshOuter.receiveShadow = true;
+  scene.add(bowlMeshOuter);
+}
+
+// Holds flat panel cell data (positions + normal) for use in heatmap coloring during scrubbing.
+let flatData = null;
+
+function rebuildFlat() {
+  if (flatGroup) { scene.remove(flatGroup); flatGroup = null; }
+  flatGroup = new THREE.Group();
+  scene.add(flatGroup);
+
+  const N = params.flat.cells;
+  const cs = params.cell.size;
+  // Lay out cells in a grid: nWide cells across, nTall down, last row may be partial.
+  const nWide = Math.ceil(Math.sqrt(N));
+  const nTall = Math.ceil(N / nWide);
+  // Geometry of the cell array (without frame)
+  const cellsW = nWide * cs;
+  const cellsH = nTall * cs;
+  // Frame border (15 mm typical)
+  const frameW = 0.015;
+  const W = cellsW + 2 * frameW;
+  const H = cellsH + 2 * frameW;
+  const panelDepth = 0.025;  // 25 mm — typical PV module thickness
+
+  // Panel orientation in ENU then mapped to Three.js Y-up.
+  const tilt = params.flat.tilt * D2R;
+  const az   = params.flat.azimuth * D2R;
+  const n_enu = [Math.sin(tilt)*Math.sin(az), Math.sin(tilt)*Math.cos(az), Math.cos(tilt)];
+  const up_in_panel_enu = [-Math.cos(tilt)*Math.sin(az), -Math.cos(tilt)*Math.cos(az), Math.sin(tilt)];
+  const right_enu = [Math.cos(az), -Math.sin(az), 0];
+  const enu2three = (v) => [v[0], v[2], -v[1]];
+  const u_axis = enu2three(right_enu);
+  const v_axis = enu2three(up_in_panel_enu);
+  const n_three = enu2three(n_enu);
+
+  // Anchor: keep panel above ground regardless of tilt.
+  const sphereR = params.sphere.diameter / 2;
+  const sphereCY = params.sphere.centreHeight + sphereR;
+  const minY = -Math.abs((W/2)*u_axis[1]) - Math.abs((H/2)*v_axis[1]);
+  const baseY = Math.max(0.10 - minY, sphereCY * 0.5);
+  const center = [2.4, baseY, 0];
+
+  // Helper: world point at panel-local (u, v) on the front face, with extra normal offset
+  function corner(u, v, normalOffset = 0) {
+    return [
+      center[0] + u*u_axis[0] + v*v_axis[0] + normalOffset*n_three[0],
+      center[1] + u*u_axis[1] + v*v_axis[1] + normalOffset*n_three[1],
+      center[2] + u*u_axis[2] + v*v_axis[2] + normalOffset*n_three[2],
+    ];
+  }
+
+  // ---- 1) BACK PANEL (slab with thickness) ----
+  // Build six faces of a thin slab. Front face is at offset 0 (will be hidden under cells/frame).
+  // Back face at -panelDepth. Frame surrounds the cell area on the front.
+  const halfW = W/2, halfH = H/2;
+  const frontPts = [
+    corner(-halfW, -halfH, 0), corner( halfW, -halfH, 0),
+    corner( halfW,  halfH, 0), corner(-halfW,  halfH, 0),
+  ];
+  const backPts = [
+    corner(-halfW, -halfH, -panelDepth), corner( halfW, -halfH, -panelDepth),
+    corner( halfW,  halfH, -panelDepth), corner(-halfW,  halfH, -panelDepth),
+  ];
+  const slabVerts = [];
+  // Front face (will be mostly covered by cells and frame, dark backing)
+  slabVerts.push(...frontPts[0], ...frontPts[1], ...frontPts[2]);
+  slabVerts.push(...frontPts[0], ...frontPts[2], ...frontPts[3]);
+  // Back face (visible from behind)
+  slabVerts.push(...backPts[0], ...backPts[2], ...backPts[1]);
+  slabVerts.push(...backPts[0], ...backPts[3], ...backPts[2]);
+  // Side strips (4 of them) for thickness
+  for (let i = 0; i < 4; i++) {
+    const ni = (i + 1) % 4;
+    slabVerts.push(...frontPts[i], ...frontPts[ni], ...backPts[ni]);
+    slabVerts.push(...frontPts[i], ...backPts[ni], ...backPts[i]);
+  }
+  const slabGeom = new THREE.BufferGeometry();
+  slabGeom.setAttribute('position', new THREE.Float32BufferAttribute(slabVerts, 3));
+  slabGeom.computeVertexNormals();
+  const slabMat = new THREE.MeshStandardMaterial({
+    color: 0x14171c, roughness: 0.7, metalness: 0.2,
+  });
+  flatGroup.add(new THREE.Mesh(slabGeom, slabMat));
+
+  // ---- 2) ALUMINUM FRAME (silver border around cells) ----
+  // Frame is the front-face annulus between cell area and panel edge.
+  const frameVerts = [];
+  // Inner rectangle (cell area boundary)
+  const innerHalfW = cellsW / 2, innerHalfH = cellsH / 2;
+  const FO = 0.001;  // tiny offset above front to prevent z-fighting
+  const inner = [
+    corner(-innerHalfW, -innerHalfH, FO), corner( innerHalfW, -innerHalfH, FO),
+    corner( innerHalfW,  innerHalfH, FO), corner(-innerHalfW,  innerHalfH, FO),
+  ];
+  const outer = [
+    corner(-halfW, -halfH, FO), corner( halfW, -halfH, FO),
+    corner( halfW,  halfH, FO), corner(-halfW,  halfH, FO),
+  ];
+  // Build 4 trapezoidal frame strips (one per edge): outer[i], outer[i+1], inner[i+1], inner[i]
+  for (let i = 0; i < 4; i++) {
+    const ni = (i + 1) % 4;
+    frameVerts.push(...outer[i], ...outer[ni], ...inner[ni]);
+    frameVerts.push(...outer[i], ...inner[ni], ...inner[i]);
+  }
+  const frameGeom = new THREE.BufferGeometry();
+  frameGeom.setAttribute('position', new THREE.Float32BufferAttribute(frameVerts, 3));
+  frameGeom.computeVertexNormals();
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: 0xa8b0bb, roughness: 0.30, metalness: 0.85, side: THREE.DoubleSide,
+  });
+  flatGroup.add(new THREE.Mesh(frameGeom, frameMat));
+
+  // ---- 3) CELLS (individual coloured squares) ----
+  // Each cell rendered with 5% gap between neighbors for that authentic PV-module look.
+  const cellVisualSize = cs * 0.93;
+  const halfCV = cellVisualSize / 2;
+  const CO = FO + 0.0006;  // sit slightly proud of the frame
+
+  const positions = [];
+  const colors = [];
+  const cellPositions = [];   // for heatmap coloring later
+  const baseColor = [0.10, 0.13, 0.22];  // dark blue-grey unlit
+  let cellsBuilt = 0;
+  for (let row = 0; row < nTall && cellsBuilt < N; row++) {
+    for (let col = 0; col < nWide && cellsBuilt < N; col++) {
+      // Cell centre in panel-local coords
+      const u = -innerHalfW + (col + 0.5) * cs;
+      const v = -innerHalfH + (row + 0.5) * cs;
+      const c00 = corner(u - halfCV, v - halfCV, CO);
+      const c10 = corner(u + halfCV, v - halfCV, CO);
+      const c11 = corner(u + halfCV, v + halfCV, CO);
+      const c01 = corner(u - halfCV, v + halfCV, CO);
+      const corners = [c00, c10, c11, c00, c11, c01];
+      for (let j = 0; j < 6; j++) {
+        positions.push(...corners[j]);
+        colors.push(...baseColor);
+      }
+      cellPositions.push(corner(u, v, CO));
+      cellsBuilt++;
+    }
+  }
+  const cellsGeom = new THREE.BufferGeometry();
+  cellsGeom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  cellsGeom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  cellsGeom.computeVertexNormals();
+  const cellsMat = new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.30, metalness: 0.30,
+    side: THREE.DoubleSide,
+  });
+  flatCells = new THREE.Mesh(cellsGeom, cellsMat);
+  flatGroup.add(flatCells);
+
+  // Save cell data for live coloring during scrubbing
+  flatData = { n_cells: cellsBuilt, normal: n_three.slice() };
+
+  // ---- 4) MOUNTING POST (chunky cylinder + small base) ----
+  const postHeight = center[1];
+  const postGeom = new THREE.CylinderGeometry(0.015, 0.020, postHeight, 12);
+  const postMat = new THREE.MeshStandardMaterial({
+    color: 0x60686f, roughness: 0.6, metalness: 0.4,
+  });
+  const post = new THREE.Mesh(postGeom, postMat);
+  post.position.set(center[0], postHeight/2, center[2]);
+  flatGroup.add(post);
+  // Base disc
+  const baseGeom = new THREE.CylinderGeometry(0.08, 0.10, 0.02, 24);
+  const base = new THREE.Mesh(baseGeom, postMat);
+  base.position.set(center[0], 0.01, center[2]);
+  flatGroup.add(base);
+  // Small bracket attaching post to panel back (just a small box where they meet)
+  const bracketGeom = new THREE.BoxGeometry(0.06, 0.06, 0.08);
+  const bracket = new THREE.Mesh(bracketGeom, postMat);
+  // Position bracket at panel center, slightly behind the panel (offset along -normal)
+  bracket.position.set(
+    center[0] - n_three[0]*0.03,
+    center[1] - n_three[1]*0.03,
+    center[2] - n_three[2]*0.03
+  );
+  flatGroup.add(bracket);
+
+  // ---- 5) NORMAL-DIRECTION INDICATOR ARROW ----
+  const arrowLen = 0.35;
+  const normalArrow = new THREE.ArrowHelper(
+    new THREE.Vector3(n_three[0], n_three[1], n_three[2]).normalize(),
+    new THREE.Vector3(center[0], center[1], center[2]),
+    arrowLen,
+    0xe76f51,  // red-orange
+    0.08, 0.06
+  );
+  flatGroup.add(normalArrow);
+}
+
+function rebuildSampleSuns() {
+  if (sampleSunGroup) scene.remove(sampleSunGroup);
+  sampleSunGroup = new THREE.Group();
+  scene.add(sampleSunGroup);
+  if (simState.mode !== 'design') return;
+
+  const r = params.sphere.diameter / 2;
+  const cy = params.sphere.centreHeight + r;
+  const dt = params.dateInput;
+  const [yr, mo, dy] = dt.split('-').map(Number);
+  const samples = [
+    { hr: 8, c: 0xffd28a },
+    { hr: 12, c: 0xfff4b8 },
+    { hr: 16, c: 0xffb36a },
+  ];
+  for (const s of samples) {
+    const sp = solarPosition(params.location.lat, params.location.lon, params.location.tz, yr, mo, dy, s.hr, 0);
+    if (sp.elevation_deg < 1) continue;
+    const dist = 5;
+    const sx = sp.sun_vec[0] * dist;
+    const sy = sp.sun_vec[2] * dist + cy * 0.3;
+    const sz = -sp.sun_vec[1] * dist;
+    const sunDisc = new THREE.Mesh(
+      new THREE.SphereGeometry(0.1, 16, 16),
+      new THREE.MeshBasicMaterial({ color: s.c })
+    );
+    sunDisc.position.set(sx, sy, sz);
+    sampleSunGroup.add(sunDisc);
+    const rayG = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(sx, sy, sz),
+      new THREE.Vector3(0, cy, 0),
+    ]);
+    const rayLine = new THREE.Line(rayG, new THREE.LineDashedMaterial({
+      color: s.c, dashSize: 0.12, gapSize: 0.08, transparent: true, opacity: 0.55
+    }));
+    rayLine.computeLineDistances();
+    sampleSunGroup.add(rayLine);
+  }
+}
+
+function clearLiveSun() {
+  if (liveSunGroup) { scene.remove(liveSunGroup); liveSunGroup = null; }
+  if (sunArc) { scene.remove(sunArc); sunArc.geometry.dispose(); sunArc = null; }
+  if (sunRay) { scene.remove(sunRay); sunRay.geometry.dispose(); sunRay = null; }
+}
+
+// Build visual representation of sun → reflector → sphere optical paths.
+// Pick ~8 sample points across the reflector that face the sun, draw the incoming
+// beam (yellow) from the sun to each, then a fan of 3 reflected rays (amber) going
+// from each point up toward the sphere — visualizing how the Lambertian reflector
+// scatters concentrated light back onto the sphere's lower hemisphere.
+function rebuildReflectorRays() {
+  if (reflectorRayGroup) { scene.remove(reflectorRayGroup); reflectorRayGroup = null; }
+  if (!showReflectorRays || !bowlData || !params.reflector.enabled) return;
+  reflectorRayGroup = new THREE.Group();
+  scene.add(reflectorRayGroup);
+
+  // Determine current sun direction (live in view mode, sample at noon in design mode)
+  let sun_vec;
+  if (simState.mode === 'view' && simState.sunArc) {
+    const slider = document.getElementById('timeSlider');
+    const k = slider ? parseInt(slider.value) : Math.floor(simState.sunArc.n_t / 2);
+    sun_vec = simState.sunArc.sun_vecs[k];
+  } else {
+    const [yr, mo, dy] = params.dateInput.split('-').map(Number);
+    const sp = solarPosition(params.location.lat, params.location.lon, params.location.tz, yr, mo, dy, 12, 0);
+    sun_vec = sp.sun_vec;
+  }
+  if (!sun_vec || sun_vec[2] < 0.05) return;   // sun below horizon, no rays
+
+  // ENU → Three.js Y-up
+  const sx = sun_vec[0], sy = sun_vec[2], sz = -sun_vec[1];
+  const r = params.sphere.diameter / 2;
+  const sphereCY = params.sphere.centreHeight + r;
+  const sunDist = 4.5;
+  const sunPos = [sx * sunDist, sy * sunDist + sphereCY * 0.3, sz * sunDist];
+
+  // Pick representative bowl triangles distributed around the bowl
+  const tris = bowlData.triangles;
+  const nSamples = 8;
+  const stride = Math.max(1, Math.floor(tris.length / nSamples));
+  const sampledTriIdx = [];
+  for (let i = 0; i < nSamples; i++) sampledTriIdx.push(i * stride);
+
+  for (const ti of sampledTriIdx) {
+    if (ti >= tris.length) continue;
+    const t = tris[ti];
+    // Centroid
+    const cx = (t[0][0] + t[1][0] + t[2][0]) / 3;
+    const cy = (t[0][1] + t[1][1] + t[2][1]) / 3;
+    const cz = (t[0][2] + t[1][2] + t[2][2]) / 3;
+    // Outward (inward-facing for a bowl) normal — compute and orient toward sphere
+    const e1x = t[1][0]-t[0][0], e1y = t[1][1]-t[0][1], e1z = t[1][2]-t[0][2];
+    const e2x = t[2][0]-t[0][0], e2y = t[2][1]-t[0][1], e2z = t[2][2]-t[0][2];
+    let nx = e1y*e2z - e1z*e2y, ny = e1z*e2x - e1x*e2z, nz = e1x*e2y - e1y*e2x;
+    const nm = Math.hypot(nx, ny, nz); nx/=nm; ny/=nm; nz/=nm;
+    // Orient toward sphere centre: vector from this point to sphere centre
+    const toSphereX = -cx, toSphereY = sphereCY - cy, toSphereZ = -cz;
+    const dotS = nx*toSphereX + ny*toSphereY + nz*toSphereZ;
+    if (dotS < 0) { nx = -nx; ny = -ny; nz = -nz; }
+
+    // Only show rays for bowl points where the sun is above the bowl's tangent plane
+    // (i.e. where the sun is "visible" from this point's perspective)
+    const sunDot = nx*sx + ny*sy + nz*sz;
+    if (sunDot < 0.05) continue;
+
+    // -- Incoming sun ray (yellow, dashed) --
+    const inG = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(...sunPos),
+      new THREE.Vector3(cx, cy, cz),
+    ]);
+    const inLine = new THREE.Line(inG, new THREE.LineDashedMaterial({
+      color: 0xfff4b8, dashSize: 0.08, gapSize: 0.05, transparent: true, opacity: 0.7, linewidth: 1
+    }));
+    inLine.computeLineDistances();
+    reflectorRayGroup.add(inLine);
+
+    // Small bright dot at the reflection point
+    const hitDot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.012, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffd06a })
+    );
+    hitDot.position.set(cx, cy, cz);
+    reflectorRayGroup.add(hitDot);
+
+    // -- Outgoing reflected rays (amber/orange) --
+    // Build local tangent frame around the bowl normal
+    let tx, ty, tz;
+    if (Math.abs(nx) < 0.9) { tx = 1; ty = 0; tz = 0; } else { tx = 0; ty = 1; tz = 0; }
+    let bx = ny*tz - nz*ty, by = nz*tx - nx*tz, bz = nx*ty - ny*tx;
+    const bm = Math.hypot(bx, by, bz); bx/=bm; by/=bm; bz/=bm;
+    tx = by*nz - bz*ny; ty = bz*nx - bx*nz; tz = bx*ny - by*nx;
+
+    // A fan of 3 outgoing rays (in the Lambertian cone), aimed roughly toward the sphere
+    for (let j = 0; j < 3; j++) {
+      const theta = (j - 1) * 0.35;   // small spread
+      const cosT = Math.cos(theta), sinT = Math.sin(theta);
+      // Direction = normal rotated slightly in the t-direction
+      const dx = nx * cosT + tx * sinT;
+      const dy = ny * cosT + ty * sinT;
+      const dz = nz * cosT + tz * sinT;
+      // Trace to sphere intersection (ray from (cx,cy,cz) in direction d, sphere centre (0, sphereCY, 0), radius r)
+      const ocx = cx, ocy = cy - sphereCY, ocz = cz;
+      const A = dx*dx + dy*dy + dz*dz;
+      const B = 2*(ocx*dx + ocy*dy + ocz*dz);
+      const C = ocx*ocx + ocy*ocy + ocz*ocz - r*r;
+      const disc = B*B - 4*A*C;
+      let endX, endY, endZ;
+      if (disc > 0) {
+        const tHit = (-B - Math.sqrt(disc)) / (2*A);
+        if (tHit > 0) {
+          endX = cx + dx * tHit; endY = cy + dy * tHit; endZ = cz + dz * tHit;
+        } else {
+          endX = cx + dx * 0.5; endY = cy + dy * 0.5; endZ = cz + dz * 0.5;
+        }
+      } else {
+        endX = cx + dx * 0.5; endY = cy + dy * 0.5; endZ = cz + dz * 0.5;
+      }
+      const outG = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(cx, cy, cz),
+        new THREE.Vector3(endX, endY, endZ),
+      ]);
+      const outLine = new THREE.Line(outG, new THREE.LineBasicMaterial({
+        color: 0xf4a261, transparent: true, opacity: 0.65 - 0.10 * Math.abs(j - 1),
+      }));
+      reflectorRayGroup.add(outLine);
+    }
+  }
+}
+
+function buildLiveSunArc() {
+  clearLiveSun();
+  // Use the live sunArc state (always reflects current params) — falls back to results if needed.
+  const sa = simState.sunArc || simState.results;
+  if (!sa) return;
+  liveSunGroup = new THREE.Group();
+  scene.add(liveSunGroup);
+  const sunCore = new THREE.Mesh(
+    new THREE.SphereGeometry(0.12, 24, 24),
+    new THREE.MeshBasicMaterial({ color: 0xfff4b8 })
+  );
+  liveSunGroup.add(sunCore);
+  const sunGlow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.20, 24, 24),
+    new THREE.MeshBasicMaterial({ color: 0xf4a261, transparent: true, opacity: 0.35 })
+  );
+  liveSunGroup.add(sunGlow);
+
+  // Arc trace from current-params sun trajectory
+  const cy = params.sphere.centreHeight + params.sphere.diameter / 2;
+  const arcVerts = [];
+  for (const sv of sa.sun_vecs) {
+    if (sv[2] <= 0) continue;
+    const r = 5.5;
+    arcVerts.push(sv[0]*r, sv[2]*r + cy*0.3, -sv[1]*r);
+  }
+  const arcGeom = new THREE.BufferGeometry();
+  arcGeom.setAttribute('position', new THREE.Float32BufferAttribute(arcVerts, 3));
+  sunArc = new THREE.Line(arcGeom, new THREE.LineDashedMaterial({
+    color: 0xf4a261, dashSize: 0.12, gapSize: 0.08, transparent: true, opacity: 0.4
+  }));
+  sunArc.computeLineDistances();
+  scene.add(sunArc);
+
+  // Ray from sun to sphere centre
+  const rayPos = new Float32Array(6);
+  const rayG = new THREE.BufferGeometry();
+  rayG.setAttribute('position', new THREE.BufferAttribute(rayPos, 3));
+  sunRay = new THREE.Line(rayG, new THREE.LineBasicMaterial({
+    color: 0xfff4b8, transparent: true, opacity: 0.5
+  }));
+  scene.add(sunRay);
+}
+
+// Update only the live sun position (called from applyTimestep AND when params change in view mode)
+function updateLiveSun(k) {
+  const sa = simState.sunArc;
+  if (!sa || !liveSunGroup) return;
+  k = clamp(k, 0, sa.n_t - 1);
+  const cy = params.sphere.centreHeight + params.sphere.diameter / 2;
+  const sv = sa.sun_vecs[k];
+  if (sv[2] > 0.01) {
+    const r = 5.5;
+    liveSunGroup.position.set(sv[0]*r, sv[2]*r + cy*0.3, -sv[1]*r);
+    liveSunGroup.visible = true;
+    // Move keyLight farther out so it behaves as a true directional source for shadow casting.
+    // Aim it at the sphere centre.
+    const lightDist = 8.0;
+    keyLight.position.set(sv[0]*lightDist, sv[2]*lightDist + cy*0.3, -sv[1]*lightDist);
+    keyLight.target.position.set(0, cy, 0);
+    keyLight.target.updateMatrixWorld();
+    keyLight.intensity = 0.4 + 0.7 * sv[2];
+    if (sunRay) {
+      const pos = sunRay.geometry.attributes.position.array;
+      pos[0] = sv[0]*r; pos[1] = sv[2]*r + cy*0.3; pos[2] = -sv[1]*r;
+      pos[3] = 0; pos[4] = cy; pos[5] = 0;
+      sunRay.geometry.attributes.position.needsUpdate = true;
+      sunRay.visible = true;
+    }
+  } else {
+    liveSunGroup.visible = false;
+    if (sunRay) sunRay.visible = false;
+    keyLight.intensity = 0.2;
+  }
+  if (sv[2] < 0.03) scene.background = new THREE.Color(0x040608);
+  else if (sv[2] < 0.25) scene.background = new THREE.Color(0x1f1418);
+  else scene.background = new THREE.Color(0x050810);
+  // Update HUD time/zenith readouts to match current sunArc (independent of stale results)
+  document.getElementById('hudTime').textContent = sa.time_labels[k];
+  document.getElementById('hudZenVal').textContent = sa.zenith[k].toFixed(0);
+  document.getElementById('hudAzVal').textContent = sa.azimuth[k].toFixed(0);
+  document.getElementById('timeDisplay').textContent = sa.time_labels[k];
+}
+
+// =====================================================================
+// SCENE UPDATES (per-timestep during scrubbing)
+// =====================================================================
+function applyTimestep(k) {
+  if (!simState.results) return;
+  const res = simState.results;
+  k = clamp(k, 0, res.n_t - 1);
+  const cy = params.sphere.centreHeight + params.sphere.diameter / 2;
+
+  // Color each cell square by its POA (each cell = 6 vertices = 18 color components)
+  const poaRow = res.sphere_poa_cells[k];
+  const poaMax = res.poa_max;
+  const cols = sphereCells.geometry.attributes.color.array;
+  for (let i = 0; i < sphereData.n_cells; i++) {
+    const t = poaMax > 0 ? poaRow[i] / poaMax : 0;
+    const [r,g,b] = colormap(t);
+    for (let j = 0; j < 6; j++) {
+      cols[i*18 + j*3 + 0] = r;
+      cols[i*18 + j*3 + 1] = g;
+      cols[i*18 + j*3 + 2] = b;
+    }
+  }
+  sphereCells.geometry.attributes.color.needsUpdate = true;
+
+  // Color flat-panel cells uniformly with the panel's POA at this timestep.
+  if (flatCells && flatData) {
+    const flatPOA = res.series.flat_poa_avg[k];
+    const t = res.poa_max > 0 ? flatPOA / res.poa_max : 0;
+    const [fr, fg, fb] = colormap(t);
+    const fcols = flatCells.geometry.attributes.color.array;
+    for (let i = 0; i < flatData.n_cells; i++) {
+      for (let j = 0; j < 6; j++) {
+        fcols[i*18 + j*3 + 0] = fr;
+        fcols[i*18 + j*3 + 1] = fg;
+        fcols[i*18 + j*3 + 2] = fb;
+      }
+    }
+    flatCells.geometry.attributes.color.needsUpdate = true;
+  }
+
+  // Sun position + sky + HUD time/zenith readouts (uses live sunArc, not stale results)
+  updateLiveSun(k);
+  // Refresh reflector rays to track the sun as we scrub
+  if (showReflectorRays) rebuildReflectorRays();
+
+  // Metric values
+  document.getElementById('metSphereP').textContent = res.series.sphere_p[k].toFixed(1);
+  document.getElementById('metFlatP').textContent = res.series.flat_p[k].toFixed(1);
+  document.getElementById('metSphereG').textContent = res.series.sphere_poa_avg[k].toFixed(0);
+  document.getElementById('metFlatG').textContent = res.series.flat_poa_avg[k].toFixed(0);
+  document.getElementById('metTSphere').textContent = res.series.sphere_t_avg[k].toFixed(1);
+  document.getElementById('metTFlat').textContent = res.series.flat_t_avg[k].toFixed(1);
+
+  // Sub-stats
+  document.getElementById('ssGhi').textContent = res.series.ghi[k].toFixed(0);
+  document.getElementById('ssDni').textContent = res.series.dni[k].toFixed(0);
+  document.getElementById('ssDhi').textContent = res.series.dhi[k].toFixed(0);
+  document.getElementById('ssTamb').textContent = res.series.t_amb[k].toFixed(1);
+  document.getElementById('ssEsphere').textContent = res.series.sphere_e_cum[k].toFixed(1);
+  document.getElementById('ssEflat').textContent = res.series.flat_e_cum[k].toFixed(1);
+
+  // Daily energy gain (always shows full-day total)
+  const eF = res.series.flat_e_cum[res.n_t - 1];
+  const eS = res.series.sphere_e_cum[res.n_t - 1];
+  const gainTxt = eF > 0.1 ? ((eS - eF) / eF * 100).toFixed(1) : '--';
+  document.getElementById('metGain').textContent = (eF > 0.1 && (eS-eF)/eF >= 0 ? '+' : '') + gainTxt;
+
+  drawChart(k);
+}
+
+// =====================================================================
+// POWER CHART
+// =====================================================================
+const chartCanvas = document.getElementById('powerChart');
+const cctx = chartCanvas.getContext('2d');
+function resizeChart() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = chartCanvas.parentElement.clientWidth - 16;
+  const h = chartCanvas.parentElement.clientHeight - 16;
+  chartCanvas.width = w * dpr;
+  chartCanvas.height = h * dpr;
+  cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function drawChart(activeK) {
+  if (!simState.results) return;
+  const res = simState.results;
+  const w = chartCanvas.parentElement.clientWidth - 16;
+  const h = chartCanvas.parentElement.clientHeight - 16;
+  cctx.clearRect(0, 0, w, h);
+  const padL = 26, padR = 4, padT = 4, padB = 14;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const pSph = res.series.sphere_p, pFlt = res.series.flat_p;
+  const pMax = Math.max(1, ...pSph, ...pFlt) * 1.05;
+
+  // Y axis labels
+  cctx.fillStyle = '#5d6776';
+  cctx.font = '9px -apple-system, sans-serif';
+  cctx.textAlign = 'right'; cctx.textBaseline = 'middle';
+  for (let i = 0; i <= 2; i++) {
+    const y = padT + plotH * (1 - i/2);
+    const v = (pMax * i / 2).toFixed(0);
+    cctx.fillText(v, padL - 4, y);
+  }
+  cctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  cctx.beginPath();
+  cctx.moveTo(padL, padT + plotH); cctx.lineTo(padL + plotW, padT + plotH); cctx.stroke();
+
+  // Flat
+  cctx.fillStyle = 'rgba(76, 185, 199, 0.18)';
+  cctx.beginPath();
+  cctx.moveTo(padL, padT + plotH);
+  for (let k = 0; k < res.n_t; k++) {
+    const x = padL + plotW * k / (res.n_t - 1);
+    const y = padT + plotH * (1 - pFlt[k] / pMax);
+    cctx.lineTo(x, y);
+  }
+  cctx.lineTo(padL + plotW, padT + plotH);
+  cctx.closePath(); cctx.fill();
+  cctx.strokeStyle = '#4cb9c7'; cctx.lineWidth = 1.2;
+  cctx.beginPath();
+  for (let k = 0; k < res.n_t; k++) {
+    const x = padL + plotW * k / (res.n_t - 1);
+    const y = padT + plotH * (1 - pFlt[k] / pMax);
+    if (k === 0) cctx.moveTo(x, y); else cctx.lineTo(x, y);
+  }
+  cctx.stroke();
+
+  // Sphere
+  cctx.fillStyle = 'rgba(244, 162, 97, 0.20)';
+  cctx.beginPath();
+  cctx.moveTo(padL, padT + plotH);
+  for (let k = 0; k < res.n_t; k++) {
+    const x = padL + plotW * k / (res.n_t - 1);
+    const y = padT + plotH * (1 - pSph[k] / pMax);
+    cctx.lineTo(x, y);
+  }
+  cctx.lineTo(padL + plotW, padT + plotH);
+  cctx.closePath(); cctx.fill();
+  cctx.strokeStyle = '#f4a261'; cctx.lineWidth = 1.2;
+  cctx.beginPath();
+  for (let k = 0; k < res.n_t; k++) {
+    const x = padL + plotW * k / (res.n_t - 1);
+    const y = padT + plotH * (1 - pSph[k] / pMax);
+    if (k === 0) cctx.moveTo(x, y); else cctx.lineTo(x, y);
+  }
+  cctx.stroke();
+
+  // Active marker
+  const nowX = padL + plotW * activeK / (res.n_t - 1);
+  cctx.strokeStyle = 'rgba(255,255,255,0.4)'; cctx.lineWidth = 1;
+  cctx.beginPath(); cctx.moveTo(nowX, padT); cctx.lineTo(nowX, padT + plotH); cctx.stroke();
+  cctx.fillStyle = '#f4a261';
+  cctx.beginPath(); cctx.arc(nowX, padT + plotH * (1 - pSph[activeK]/pMax), 3, 0, 2*Math.PI); cctx.fill();
+  cctx.fillStyle = '#4cb9c7';
+  cctx.beginPath(); cctx.arc(nowX, padT + plotH * (1 - pFlt[activeK]/pMax), 3, 0, 2*Math.PI); cctx.fill();
+
+  // X-axis hour markers
+  cctx.fillStyle = '#5d6776';
+  cctx.textAlign = 'center'; cctx.textBaseline = 'top';
+  for (let k = 0; k < res.n_t; k++) {
+    const lbl = res.time_labels[k];
+    if (lbl.endsWith(':00') && parseInt(lbl) % 4 === 0) {
+      const x = padL + plotW * k / (res.n_t - 1);
+      cctx.fillText(lbl.slice(0,2), x, padT + plotH + 2);
+    }
+  }
+}
+
+// =====================================================================
+// PURE SIMULATION (no scene side effects — used by both runSimulation and sweep)
+// =====================================================================
+// Builds geometry data structures locally (no Three.js mesh updates) and runs the
+// full per-timestep physics loop. Returns a results object identical in shape to
+// what simState.results expects, but is safe to call with any params arg.
+async function simulateForParams(p, onProgress) {
+  const yieldUI = () => new Promise(r => setTimeout(r, 0));
+
+  // Sun trajectory + clear-sky irradiance for the day, computed from p (not global params)
+  const [yr, mo, dy] = p.dateInput.split('-').map(Number);
+  const nT = (19 - 5) * 4 + 1;
+  const time_labels = new Array(nT);
+  const sun_vecs = new Array(nT);
+  const ghi = new Float32Array(nT), dni = new Float32Array(nT), dhi = new Float32Array(nT);
+  const tAmb = new Float32Array(nT), zen = new Float32Array(nT), azs = new Float32Array(nT);
+  const doy = dayOfYear(yr, mo, dy);
+  for (let k = 0; k < nT; k++) {
+    const totalMin = 5*60 + k*15;
+    const hh = Math.floor(totalMin / 60);
+    const mm = totalMin - hh*60;
+    time_labels[k] = `${hh.toString().padStart(2,'0')}:${mm.toString().padStart(2,'0')}`;
+    const sp = solarPosition(p.location.lat, p.location.lon, p.location.tz, yr, mo, dy, hh, mm);
+    sun_vecs[k] = sp.sun_vec;
+    zen[k] = sp.zenith_deg;
+    azs[k] = sp.azimuth_deg;
+    const cs = clearSky(sp.zenith_deg * D2R, doy);
+    ghi[k] = cs.ghi; dni[k] = cs.dni; dhi[k] = cs.dhi;
+    const hrf = hh + mm/60;
+    tAmb[k] = 25 + 12 * Math.max(0, Math.sin((hrf - 6) * Math.PI / 12));
+  }
+
+  // Build cell + reflector geometry locally
+  const cellData = buildCellsOnSphere(p.sphere.diameter/2, p.sphere.nCells, p.cell.size);
+  let bowlLocal = null;
+  if (p.reflector.enabled) {
+    // buildReflector reads global params.reflector for sub-params, so temporarily swap.
+    const savedRefl = params.reflector;
+    const savedSph = params.sphere;
+    params.reflector = p.reflector;
+    params.sphere = p.sphere;
+    bowlLocal = buildReflector(p.reflector.shape, p.sphere, p.sphere.diameter/2);
+    params.reflector = savedRefl;
+    params.sphere = savedSph;
+  }
+
+  const sphereCY_world = p.sphere.centreHeight + p.sphere.diameter / 2;
+  let bowlInfo = null;
+  if (p.reflector.enabled && bowlLocal) {
+    bowlInfo = precomputeBowlVisibility(cellData, bowlLocal.triangles, sphereCY_world);
+  }
+  if (onProgress) { onProgress(0.5); await yieldUI(); }
+
+  // Per-timestep loop
+  const sphere_p = new Float32Array(nT);
+  const sphere_poa_avg = new Float32Array(nT);
+  const sphere_t_avg = new Float32Array(nT);
+  const flat_p = new Float32Array(nT);
+  const flat_poa_avg = new Float32Array(nT);
+  const flat_t_avg = new Float32Array(nT);
+  const sphere_poa_cells = new Array(nT);
+  let poa_max = 0;
+  const wind = 2.5;
+
+  for (let k = 0; k < nT; k++) {
+    const sv = sun_vecs[k];
+    const poa = computeCellPOA(
+      cellData, sv, dni[k], dhi[k], ghi[k],
+      p.sphere.diameter / 2, sphereCY_world,
+      bowlInfo, p.reflector.albedo, p.reflector.enabled
+    );
+    sphere_poa_cells[k] = poa;
+    for (let i = 0; i < poa.length; i++) if (poa[i] > poa_max) poa_max = poa[i];
+    const sR = spherePower(cellData, poa, tAmb[k], wind, p.cell);
+    sphere_p[k] = sR.power; sphere_poa_avg[k] = sR.poa_avg; sphere_t_avg[k] = sR.t_avg;
+    const fR = flatPower(sv, dni[k], dhi[k], ghi[k], tAmb[k], wind, p.flat, p.cell);
+    flat_p[k] = fR.power; flat_poa_avg[k] = fR.poa; flat_t_avg[k] = fR.t;
+  }
+
+  // Cumulative energy
+  const sphere_e_cum = new Float32Array(nT);
+  const flat_e_cum = new Float32Array(nT);
+  const dt_h = 0.25;
+  let acc_s = 0, acc_f = 0;
+  for (let k = 0; k < nT; k++) {
+    acc_s += sphere_p[k] * dt_h;
+    acc_f += flat_p[k] * dt_h;
+    sphere_e_cum[k] = acc_s;
+    flat_e_cum[k] = acc_f;
+  }
+
+  return {
+    n_t: nT,
+    time_labels,
+    sun_vecs,
+    sphere_poa_cells,
+    poa_max,
+    cellData,
+    series: {
+      ghi, dni, dhi, t_amb: tAmb, zenith: zen, azimuth: azs,
+      sphere_p, sphere_poa_avg, sphere_t_avg, sphere_e_cum,
+      flat_p, flat_poa_avg, flat_t_avg, flat_e_cum,
+    },
+  };
+}
+
+// =====================================================================
+// SWEEP PRESETS — curated scenarios to test where the sphere wins
+// =====================================================================
+function buildSweepPresets() {
+  const baseLoc = { lat: params.location.lat, lon: params.location.lon, tz: params.location.tz };
+  const presets = [];
+
+  // 1) SEASONS — full 12-month sweep at current location
+  const months = [
+    ['2025-01-21','Jan 21'], ['2025-02-21','Feb 21'], ['2025-03-21','Mar 21 (eq.)'],
+    ['2025-04-21','Apr 21'], ['2025-05-21','May 21'], ['2025-06-21','Jun 21 (sol.)'],
+    ['2025-07-21','Jul 21'], ['2025-08-21','Aug 21'], ['2025-09-23','Sep 23 (eq.)'],
+    ['2025-10-21','Oct 21'], ['2025-11-21','Nov 21'], ['2025-12-21','Dec 21 (sol.)'],
+  ];
+  for (const [d, label] of months) {
+    presets.push({ group: 'Season', label, overrides: { dateInput: d } });
+  }
+
+  // 2) LATITUDE sweep (Jun 21, equinoctial sun for cleaner geometry comparison)
+  for (const lat of [-10, -20, -30, -40, -50, -60]) {
+    presets.push({
+      group: 'Latitude', label: `Lat ${Math.abs(lat)}°S`,
+      overrides: { location: { lat, lon: baseLoc.lon, tz: Math.round(baseLoc.lon / 15) } }
+    });
+  }
+
+  // 3) FLAT-PANEL TILT sweep (Doha summer, south-facing)
+  for (const t of [15, 25, 35, 45, 55, 60]) {
+    presets.push({
+      group: 'Flat tilt', label: `Flat tilt ${t}°`,
+      overrides: { flat: { tilt: t, azimuth: 180 } }
+    });
+  }
+
+  // 4) FLAT-PANEL AZIMUTH sweep (25° tilt, varying compass direction)
+  const azs = [
+    [90, 'East-facing (90°)'], [135, 'Southeast (135°)'], [180, 'South (180°)'],
+    [225, 'Southwest (225°)'], [270, 'West-facing (270°)']
+  ];
+  for (const [az, label] of azs) {
+    presets.push({
+      group: 'Flat azimuth', label,
+      overrides: { flat: { tilt: 25, azimuth: az } }
+    });
+  }
+
+  // 5) REFLECTOR SHAPE comparison (each shape at its default parameters)
+  const refls = [
+    { label: 'No reflector', overrides: { reflector: { enabled: false } } },
+    { label: 'Hemispherical bowl', overrides: { reflector: { enabled: true, shape: 'hemisphere' } } },
+    { label: 'Parabolic dish', overrides: { reflector: { enabled: true, shape: 'parabolic' } } },
+    { label: 'Spherical-cap dish', overrides: { reflector: { enabled: true, shape: 'spherical_cap' } } },
+    { label: 'Conical dish', overrides: { reflector: { enabled: true, shape: 'conical' } } },
+  ];
+  for (const r of refls) {
+    presets.push({ group: 'Reflector shape', label: r.label, overrides: r.overrides });
+  }
+
+  // 6) REFLECTOR ALBEDO sweep
+  for (const a of [0.30, 0.50, 0.70, 0.85, 0.95]) {
+    presets.push({
+      group: 'Reflector albedo', label: `α = ${a.toFixed(2)}`,
+      overrides: { reflector: { enabled: true, shape: 'hemisphere', albedo: a } }
+    });
+  }
+
+  // 7) HEMISPHERICAL BOWL geometry — gap × rim coverage
+  for (const gap of [0.05, 0.20, 0.40]) {
+    for (const rim of [90, 135, 165]) {
+      presets.push({
+        group: 'Hemispherical bowl',
+        label: `gap ${(gap*1000).toFixed(0)} mm, rim ${rim}°`,
+        overrides: {
+          reflector: {
+            enabled: true, shape: 'hemisphere',
+            hemisphere: { gap, rimCoverageDeg: rim }
+          }
+        }
+      });
+    }
+  }
+
+  // 8) PARABOLIC DISH geometry — aperture × focal length (f/D ratio matters most)
+  for (const D of [0.8, 1.4, 2.0]) {
+    for (const f of [0.20, 0.40, 0.80]) {
+      presets.push({
+        group: 'Parabolic dish',
+        label: `D=${D.toFixed(1)} m, f=${f.toFixed(2)} m (f/D=${(f/D).toFixed(2)})`,
+        overrides: {
+          reflector: {
+            enabled: true, shape: 'parabolic',
+            parabolic: { apertureDia: D, focalLength: f }
+          }
+        }
+      });
+    }
+  }
+
+  // 9) SPHERICAL-CAP DISH geometry — aperture × depth
+  for (const D of [0.8, 1.4, 2.0]) {
+    for (const dp of [0.15, 0.30, 0.50]) {
+      presets.push({
+        group: 'Spherical-cap dish',
+        label: `D=${D.toFixed(1)} m, depth=${(dp*1000).toFixed(0)} mm`,
+        overrides: {
+          reflector: {
+            enabled: true, shape: 'spherical_cap',
+            spherical_cap: { apertureDia: D, capDepth: dp }
+          }
+        }
+      });
+    }
+  }
+
+  // 10) CONICAL DISH geometry — sampled shape variations
+  const cones = [
+    { top: 1.0, bot: 0.4, h: 0.30, label: 'Compact narrow (1.0/0.4/0.30)' },
+    { top: 1.0, bot: 0.4, h: 0.60, label: 'Steep narrow (1.0/0.4/0.60)' },
+    { top: 1.6, bot: 0.8, h: 0.30, label: 'Shallow wide (1.6/0.8/0.30)' },
+    { top: 1.6, bot: 0.8, h: 0.60, label: 'Deep wide (1.6/0.8/0.60)' },
+    { top: 2.0, bot: 1.0, h: 0.50, label: 'Very wide (2.0/1.0/0.50)' },
+  ];
+  for (const c of cones) {
+    presets.push({
+      group: 'Conical dish', label: c.label,
+      overrides: {
+        reflector: {
+          enabled: true, shape: 'conical',
+          conical: { topDia: c.top, botDia: c.bot, height: c.h }
+        }
+      }
+    });
+  }
+
+  // 11) SPHERE DIAMETER (coverage held at 79% — n_cells scales with surface area)
+  for (const D of [0.40, 0.55, 0.70, 0.85, 1.00]) {
+    const surfArea = 4 * Math.PI * (D/2) * (D/2);
+    const cellArea = params.cell.size * params.cell.size;
+    const nCells = Math.round(surfArea * 0.79 / cellArea);
+    presets.push({
+      group: 'Sphere diameter',
+      label: `⌀${(D*1000).toFixed(0)} mm  (${nCells} cells, 79% coverage)`,
+      overrides: { sphere: { diameter: D, nCells }, flat: { cells: nCells } }
+    });
+  }
+
+  // 12) CELL COUNT (both modules — keeps fair comparison)
+  for (const n of [200, 350, 450, 600, 800]) {
+    presets.push({
+      group: 'Cell count',
+      label: `${n} cells (each module)`,
+      overrides: { sphere: { nCells: n }, flat: { cells: n } }
+    });
+  }
+
+  return presets;
+}
+
+// Deep-merge overrides into a deep-cloned copy of base params (handles nested objects safely)
+function deepMerge(base, overrides) {
+  const out = JSON.parse(JSON.stringify(base));   // params has no typed arrays or functions — safe
+  function mergeInto(dst, src) {
+    for (const key of Object.keys(src)) {
+      if (src[key] !== null && typeof src[key] === 'object' && !Array.isArray(src[key])) {
+        if (!dst[key]) dst[key] = {};
+        mergeInto(dst[key], src[key]);
+      } else {
+        dst[key] = src[key];
+      }
+    }
+  }
+  mergeInto(out, overrides);
+  return out;
+}
+
+// =====================================================================
+// SWEEP RUNNER
+// =====================================================================
+let sweepResults = [];
+
+async function runSweep() {
+  const btn = document.getElementById('sweepBtn');
+  const status = document.getElementById('sweepStatus');
+  if (simState.running) return;
+  simState.running = true;
+  btn.disabled = true;
+  btn.textContent = 'Running…';
+  status.textContent = '';
+
+  const presets = buildSweepPresets();
+  sweepResults = [];
+  const t0 = performance.now();
+
+  for (let i = 0; i < presets.length; i++) {
+    const preset = presets[i];
+    status.textContent = `${i+1} / ${presets.length}: ${preset.label}…`;
+    await new Promise(r => setTimeout(r, 0));
+    const p = deepMerge(params, preset.overrides);
+    const r = await simulateForParams(p);
+    const eSph = r.series.sphere_e_cum[r.n_t - 1];
+    const eFlt = r.series.flat_e_cum[r.n_t - 1];
+    sweepResults.push({
+      group: preset.group,
+      label: preset.label,
+      overrides: preset.overrides,
+      params_snapshot: p,
+      eSphere: eSph,
+      eFlat: eFlt,
+      gain: eFlt > 0.1 ? (eSph - eFlt) / eFlt * 100 : 0,
+      pSpherePeak: Math.max(...r.series.sphere_p),
+      pFlatPeak: Math.max(...r.series.flat_p),
+      tSphereMax: Math.max(...r.series.sphere_t_avg),
+      tFlatMax: Math.max(...r.series.flat_t_avg),
+    });
+  }
+
+  const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+  status.textContent = `Done in ${elapsed}s — ${presets.length} scenarios. Sorted by sphere gain (best first).`;
+  btn.disabled = false;
+  btn.textContent = 'Run automated test';
+  simState.running = false;
+
+  renderSweepResults();
+}
+
+// =====================================================================
+// SWEEP RESULTS TABLE
+// =====================================================================
+// Currently-applied filter (controls which rows are shown). 'all' = no filter.
+let sweepFilterGroup = 'all';
+
+function renderSweepResults() {
+  // Populate the group filter dropdown the first time after a run.
+  const groups = Array.from(new Set(sweepResults.map(r => r.group)));
+  const filterEl = document.getElementById('sweepGroupFilter');
+  filterEl.innerHTML = '<option value="all">All groups</option>'
+    + groups.map(g => `<option value="${g}">${g}</option>`).join('');
+  filterEl.value = sweepFilterGroup;
+
+  // Filter then sort
+  const filtered = sweepFilterGroup === 'all'
+    ? sweepResults
+    : sweepResults.filter(r => r.group === sweepFilterGroup);
+  const sorted = [...filtered].sort((a, b) => b.gain - a.gain);
+
+  // Count display
+  const totalN = sweepResults.length;
+  const showN = sorted.length;
+  document.getElementById('sweepCount').textContent =
+    showN === totalN ? `${totalN} scenarios` : `${showN} of ${totalN} scenarios`;
+
+  // Show the controls bar now that we have results
+  document.getElementById('sweepControls').style.display = 'flex';
+
+  // Render the table
+  const tableHost = document.getElementById('sweepResults');
+  let html = '<table class="sweep-table"><thead><tr>'
+    + '<th>Group</th><th>Scenario</th>'
+    + '<th class="num">Sphere E (Wh)</th>'
+    + '<th class="num">Flat E (Wh)</th>'
+    + '<th class="num">Gain %</th>'
+    + '<th class="num">Sphere peak (W)</th>'
+    + '<th class="num">Sphere T<sub>max</sub> (°C)</th>'
+    + '<th></th>'
+    + '</tr></thead><tbody>';
+  for (let i = 0; i < sorted.length; i++) {
+    const r = sorted[i];
+    const gainCls = r.gain > 0 ? 'gain-pos' : r.gain < -1 ? 'gain-neg' : 'gain-neu';
+    const gainStr = (r.gain >= 0 ? '+' : '') + r.gain.toFixed(1);
+    // We need to find the index back in the full sweepResults for the Load button
+    const fullIdx = sweepResults.indexOf(r);
+    html += `<tr data-idx="${fullIdx}">
+      <td class="grp">${r.group}</td>
+      <td>${r.label}</td>
+      <td class="num">${r.eSphere.toFixed(0)}</td>
+      <td class="num">${r.eFlat.toFixed(0)}</td>
+      <td class="num ${gainCls}">${gainStr}</td>
+      <td class="num">${r.pSpherePeak.toFixed(1)}</td>
+      <td class="num">${r.tSphereMax.toFixed(1)}</td>
+      <td><button class="sweep-load" data-idx="${fullIdx}">Load</button></td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  tableHost.innerHTML = html;
+  tableHost.style.display = 'block';
+  tableHost.querySelectorAll('.sweep-load').forEach(b => {
+    b.addEventListener('click', e => {
+      const idx = parseInt(e.target.dataset.idx);
+      loadSweepConfig(sweepResults[idx]);
+    });
+  });
+}
+
+// Download all sweep results as a CSV file
+function exportSweepCSV() {
+  if (!sweepResults || sweepResults.length === 0) return;
+  // CSV header
+  const headers = [
+    'group', 'scenario',
+    'sphere_energy_Wh', 'flat_energy_Wh', 'gain_pct',
+    'sphere_peak_W', 'flat_peak_W',
+    'sphere_Tmax_C', 'flat_Tmax_C',
+    'date', 'latitude', 'longitude', 'tz',
+    'sphere_diameter_m', 'sphere_n_cells', 'cell_size_mm', 'cell_Pmp_W',
+    'reflector_enabled', 'reflector_shape', 'reflector_albedo',
+    'flat_tilt_deg', 'flat_azimuth_deg', 'flat_n_cells',
+  ];
+  const lines = [headers.join(',')];
+  for (const r of sweepResults) {
+    const p = r.params_snapshot;
+    const cells = [
+      r.group, r.label,
+      r.eSphere.toFixed(2), r.eFlat.toFixed(2), r.gain.toFixed(3),
+      r.pSpherePeak.toFixed(3), r.pFlatPeak.toFixed(3),
+      r.tSphereMax.toFixed(2), r.tFlatMax.toFixed(2),
+      p.dateInput, p.location.lat, p.location.lon, p.location.tz,
+      p.sphere.diameter, p.sphere.nCells, (p.cell.size*1000).toFixed(0), p.cell.pmp,
+      p.reflector.enabled ? 'true' : 'false', p.reflector.shape, p.reflector.albedo,
+      p.flat.tilt, p.flat.azimuth, p.flat.cells,
+    ];
+    // CSV-escape any field that contains a comma or quote
+    const escaped = cells.map(c => {
+      const s = String(c);
+      return /[,"]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    });
+    lines.push(escaped.join(','));
+  }
+  const csv = lines.join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+  a.download = `spherepv_sweep_${stamp}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// Apply a sweep result's params to the global params and refresh UI controls
+function loadSweepConfig(r) {
+  const p = r.params_snapshot;
+  // Replace global params (preserves shape)
+  Object.assign(params, deepMerge(params, p));
+  // Push values back into UI inputs
+  syncControlsToParams();
+  recomputeSunArc();
+  rebuildAll();
+  buildLiveSunArc();
+  markStale();
+  // Auto-run the simulation for instant feedback
+  runSimulation();
+}
+
+// Push current params values back into all the input controls
+function syncControlsToParams() {
+  function setRange(id, valId, val, fmt) {
+    const inp = document.getElementById(id);
+    const out = document.getElementById(valId);
+    if (inp) inp.value = val;
+    if (out) out.textContent = fmt ? fmt(val) : val;
+  }
+  setRange('lat', 'latVal', params.location.lat, v => Math.abs(v).toFixed(1));
+  setRange('lon', 'lonVal', params.location.lon, v => v.toFixed(1));
+  setRange('tz', 'tzVal', params.location.tz, v => (v >= 0 ? '+' : '') + v);
+  const di = document.getElementById('dateInput'); if (di) di.value = params.dateInput;
+  setRange('cellSize', 'cellSizeVal', params.cell.size, v => Math.round(v*1000));
+  setRange('cellPmp', 'cellPmpVal', params.cell.pmp, v => v.toFixed(2));
+  setRange('cellTC', 'cellTCVal', params.cell.tempCoef, v => (v*100).toFixed(2));
+  setRange('sphereDia', 'sphereDiaVal', params.sphere.diameter, v => v.toFixed(2));
+  setRange('sphereCellsN', 'sphereCellsNVal', params.sphere.nCells, v => Math.round(v));
+  setRange('sphereY', 'sphereYVal', params.sphere.centreHeight, v => v.toFixed(2));
+  setRange('bowlAlbedo', 'bowlAlbedoVal', params.reflector.albedo, v => v.toFixed(2));
+  setRange('bowlGap', 'bowlGapVal', params.reflector.hemisphere.gap, v => v.toFixed(2));
+  setRange('bowlRim', 'bowlRimVal', params.reflector.hemisphere.rimCoverageDeg, v => Math.round(v));
+  setRange('paraDia', 'paraDiaVal', params.reflector.parabolic.apertureDia, v => v.toFixed(2));
+  setRange('paraFocal', 'paraFocalVal', params.reflector.parabolic.focalLength, v => v.toFixed(2));
+  setRange('capDia', 'capDiaVal', params.reflector.spherical_cap.apertureDia, v => v.toFixed(2));
+  setRange('capDepth', 'capDepthVal', params.reflector.spherical_cap.capDepth, v => v.toFixed(2));
+  setRange('coneTopDia', 'coneTopDiaVal', params.reflector.conical.topDia, v => v.toFixed(2));
+  setRange('coneBotDia', 'coneBotDiaVal', params.reflector.conical.botDia, v => v.toFixed(2));
+  setRange('coneHeight', 'coneHeightVal', params.reflector.conical.height, v => v.toFixed(2));
+  setRange('flatCells', 'flatCellsVal', params.flat.cells, v => Math.round(v));
+  setRange('flatTilt', 'flatTiltVal', params.flat.tilt, v => Math.round(v));
+  setRange('flatAz', 'flatAzVal', params.flat.azimuth, v => Math.round(v));
+  const reflShape = document.getElementById('reflShape');
+  if (reflShape) reflShape.value = params.reflector.shape;
+  const bowlOn = document.getElementById('bowlOn');
+  if (bowlOn) bowlOn.classList.toggle('on', params.reflector.enabled);
+  updateShapeVisibility();
+}
+
+// =====================================================================
+// SIMULATION (main user-driven run)
+// =====================================================================
+async function runSimulation() {
+  if (simState.running) return;
+  simState.running = true;
+  document.getElementById('progressOverlay').classList.add('show');
+  document.getElementById('runBtn').disabled = true;
+
+  const setProgress = (frac, label) => {
+    document.getElementById('progressFill').style.width = (frac * 100).toFixed(1) + '%';
+    document.getElementById('progressText').textContent = label;
+  };
+
+  setProgress(0.10, 'Building geometry & bowl visibility…');
+  await new Promise(r => setTimeout(r, 0));
+
+  // Make sure sphereData is fresh for visualization (rebuildSphere was already called
+  // via rebuildAll on any param change). Sim uses its own cell data internally.
+  const results = await simulateForParams(params, (frac) => setProgress(0.10 + 0.6 * frac, 'Simulating…'));
+
+  setProgress(0.85, 'Computing energy totals…');
+  await new Promise(r => setTimeout(r, 0));
+
+  simState.results = results;
+  simState.running = false;
+  simState.mode = 'view';
+  simState.stale = false;
+
+  setProgress(1.0, 'Done');
+
+  // Reveal scrub-mode UI
+  document.getElementById('progressOverlay').classList.remove('show');
+  document.getElementById('runBtn').disabled = false;
+  document.getElementById('staleBanner').classList.remove('show');
+  document.getElementById('resultsEmpty').style.display = 'none';
+  document.getElementById('resultsContent').style.display = 'block';
+  document.getElementById('legendDesign').style.display = 'none';
+  document.getElementById('legendSim').style.display = 'block';
+  document.getElementById('legendMax').textContent = results.poa_max.toFixed(0) + ' W/m²';
+  document.getElementById('hudTime').classList.add('show');
+  document.getElementById('hudZen').classList.add('show');
+  document.getElementById('hudSub').textContent = 'Drag the slider · or play to scrub';
+  document.getElementById('playbar').classList.add('show');
+  const slider = document.getElementById('timeSlider');
+  slider.max = results.n_t - 1;
+  slider.value = Math.floor(results.n_t/2);
+  if (sampleSunGroup) sampleSunGroup.visible = false;
+  buildLiveSunArc();
+  resizeChart();
+  applyTimestep(parseInt(slider.value));
+}
+
+// =====================================================================
+// CAMERA ORBIT
+// =====================================================================
+let camRadius = 4;
+let camTheta = Math.PI * 0.85;
+let camPhi = Math.PI * 0.42;
+const target = new THREE.Vector3(0, 0.5, 0);
+function updateCamera() {
+  camera.position.x = camRadius * Math.sin(camPhi) * Math.sin(camTheta) + target.x;
+  camera.position.y = camRadius * Math.cos(camPhi) + target.y;
+  camera.position.z = camRadius * Math.sin(camPhi) * Math.cos(camTheta) + target.z;
+  camera.lookAt(target);
+}
+let isDragging = false, isPanning = false, lastX = 0, lastY = 0;
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => {
+  if (e.button === 2) isPanning = true; else isDragging = true;
+  lastX = e.clientX; lastY = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointerup', () => { isDragging = false; isPanning = false; });
+canvas.addEventListener('pointermove', e => {
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  if (isDragging) {
+    camTheta -= dx * 0.008;
+    camPhi = clamp(camPhi - dy * 0.008, 0.05, Math.PI - 0.05);
+    updateCamera();
+  } else if (isPanning) {
+    const right = new THREE.Vector3();
+    camera.getWorldDirection(right);
+    right.cross(camera.up).normalize().multiplyScalar(-dx * 0.005);
+    const upMov = new THREE.Vector3().copy(camera.up).multiplyScalar(dy * 0.005);
+    target.add(right).add(upMov);
+    updateCamera();
+  }
+});
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  camRadius = clamp(camRadius * (1 + e.deltaY * 0.001), 1.2, 12);
+  updateCamera();
+}, { passive: false });
+
+// =====================================================================
+// RESIZE
+// =====================================================================
+function onResize() {
+  const w = scenePane.clientWidth, h = scenePane.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  resizeChart();
+  if (simState.results) drawChart(parseInt(document.getElementById('timeSlider').value));
+}
+window.addEventListener('resize', onResize);
+
+// =====================================================================
+// PARAMETER STATE & UI BINDINGS
+// =====================================================================
+const params = {
+  location: { lat: -25.3, lon: 51.5, tz: 3 },
+  dateInput: '2025-06-21',
+  cell: { size: 0.052, pmp: 0.45, tempCoef: -0.0042 },
+  sphere: { diameter: 0.70, nCells: 450, centreHeight: 0.65 },
+  reflector: {
+    enabled: true,
+    shape: 'hemisphere',  // 'hemisphere' | 'parabolic' | 'spherical_cap' | 'conical'
+    albedo: 0.95,
+    // Per-shape params (kept independently so toggling preserves them):
+    hemisphere:    { gap: 0.40, rimCoverageDeg: 165 },
+    parabolic:     { apertureDia: 1.40, focalLength: 0.40 },
+    spherical_cap: { apertureDia: 1.40, capDepth: 0.30 },
+    conical:       { topDia: 1.60, botDia: 0.80, height: 0.50 },
+  },
+  flat: { cells: 450, tilt: 25, azimuth: 180 },
+};
+
+const simState = {
+  mode: 'design',  // 'design' | 'view'
+  running: false,
+  results: null,
+  stale: false,
+  sunArc: null,   // { sun_vecs, time_labels, ghi, dni, dhi, t_amb, zenith, azimuth, n_t }
+                  // — always reflects CURRENT params (cheap to recompute), independent of full sim results.
+};
+
+// Recompute sun-position trajectory + clear-sky irradiance for the current location/date.
+// This is fast (just trig math) so we run it on every parameter change. Lets the visualization
+// keep the sun arc accurate even before the user re-runs the full simulation.
+function recomputeSunArc() {
+  const dt = params.dateInput;
+  const [yr, mo, dy] = dt.split('-').map(Number);
+  const nT = (19 - 5) * 4 + 1;  // 5:00 to 19:00 at 15-min steps = 57 timesteps
+  const time_labels = new Array(nT);
+  const sun_vecs = new Array(nT);
+  const ghi = new Float32Array(nT), dni = new Float32Array(nT), dhi = new Float32Array(nT);
+  const tAmb = new Float32Array(nT), zen = new Float32Array(nT), azs = new Float32Array(nT);
+  const doy = dayOfYear(yr, mo, dy);
+  for (let k = 0; k < nT; k++) {
+    const totalMin = 5*60 + k*15;
+    const hh = Math.floor(totalMin / 60);
+    const mm = totalMin - hh*60;
+    time_labels[k] = `${hh.toString().padStart(2,'0')}:${mm.toString().padStart(2,'0')}`;
+    const sp = solarPosition(params.location.lat, params.location.lon, params.location.tz, yr, mo, dy, hh, mm);
+    sun_vecs[k] = sp.sun_vec;
+    zen[k] = sp.zenith_deg;
+    azs[k] = sp.azimuth_deg;
+    const cs = clearSky(sp.zenith_deg * D2R, doy);
+    ghi[k] = cs.ghi; dni[k] = cs.dni; dhi[k] = cs.dhi;
+    const hrf = hh + mm/60;
+    tAmb[k] = 25 + 12 * Math.max(0, Math.sin((hrf - 6) * Math.PI / 12));
+  }
+  simState.sunArc = { n_t: nT, time_labels, sun_vecs, ghi, dni, dhi, t_amb: tAmb, zenith: zen, azimuth: azs };
+}
+
+function markStale() {
+  // Always update the sun arc to current params — it's cheap and keeps the visual fresh.
+  recomputeSunArc();
+  if (simState.mode === 'view') {
+    // In view mode, rebuild the visible 3D sun arc and re-position the live sun for the new params.
+    buildLiveSunArc();
+    const slider = document.getElementById('timeSlider');
+    if (slider) updateLiveSun(parseInt(slider.value));
+  }
+  if (simState.results) {
+    simState.stale = true;
+    document.getElementById('staleBanner').classList.add('show');
+  }
+}
+
+function updateStats() {
+  const r = params.sphere.diameter / 2;
+  const sphereTotal = 4 * Math.PI * r * r;
+  const cellArea = params.cell.size * params.cell.size;
+  const sphereCellArea = params.sphere.nCells * cellArea;
+  const coverage = sphereCellArea / sphereTotal;
+
+  // Reflector area depends on shape
+  let bowlArea = 0;
+  if (params.reflector.enabled) {
+    const refl = params.reflector;
+    if (refl.shape === 'hemisphere') {
+      const halfRim = refl.hemisphere.rimCoverageDeg * D2R / 2;
+      const rBowl = r + refl.hemisphere.gap;
+      bowlArea = 2 * Math.PI * rBowl * rBowl * (1 - Math.cos(halfRim));
+    } else if (refl.shape === 'parabolic') {
+      const f = refl.parabolic.focalLength;
+      const R = refl.parabolic.apertureDia / 2;
+      bowlArea = (Math.PI / (6 * f * f)) * (Math.pow(R*R + 4*f*f, 1.5) - Math.pow(4*f*f, 1.5));
+    } else if (refl.shape === 'spherical_cap') {
+      const D = refl.spherical_cap.apertureDia, d = refl.spherical_cap.capDepth;
+      const Rc = (D*D/4 + d*d) / (2 * d);
+      bowlArea = 2 * Math.PI * Rc * d;
+    } else if (refl.shape === 'conical') {
+      const Rt = refl.conical.topDia / 2, Rb = refl.conical.botDia / 2;
+      const slant = Math.hypot(Rt - Rb, refl.conical.height);
+      bowlArea = Math.PI * (Rt + Rb) * slant;
+    }
+  }
+  const flatArea = params.flat.cells * cellArea;
+  const etaSTC = params.cell.pmp / (cellArea * G_REF);
+
+  // Bottom info panel
+  document.getElementById('sphereArea').textContent = Math.min(sphereCellArea, sphereTotal).toFixed(3) + ' m²';
+  document.getElementById('sphereCells').textContent = params.sphere.nCells;
+  document.getElementById('bowlArea').textContent = bowlArea.toFixed(3) + ' m²';
+  document.getElementById('flatArea').textContent = flatArea.toFixed(3) + ' m²';
+
+  // Sphere group derived displays
+  const coverPctEl = document.getElementById('sphereCoverVal');
+  if (coverage > 0.88) {
+    coverPctEl.classList.add('coverage-warn');
+    coverPctEl.textContent = (coverage * 100).toFixed(0) + '% ⚠ exceeds physical limit';
+  } else {
+    coverPctEl.classList.remove('coverage-warn');
+    coverPctEl.textContent = (coverage * 100).toFixed(0) + '%';
+  }
+  document.getElementById('sphereCellAreaVal').textContent = sphereCellArea.toFixed(3) + ' m²';
+  document.getElementById('etaDerived').textContent = (etaSTC * 100).toFixed(1) + '%';
+
+  // Reflector-shape derived displays
+  const para = params.reflector.parabolic;
+  document.getElementById('paraDepth').textContent =
+    ((para.apertureDia/2)*(para.apertureDia/2) / (4 * para.focalLength)).toFixed(2);
+  document.getElementById('paraFD').textContent = (para.focalLength / para.apertureDia).toFixed(2);
+
+  const cap = params.reflector.spherical_cap;
+  const Rc_cap = (cap.apertureDia*cap.apertureDia/4 + cap.capDepth*cap.capDepth) / (2*cap.capDepth);
+  document.getElementById('capR').textContent = Rc_cap.toFixed(2);
+
+  const cone = params.reflector.conical;
+  const wallAng = Math.atan2(cone.topDia/2 - cone.botDia/2, cone.height) * R2D;
+  document.getElementById('coneAngle').textContent = wallAng.toFixed(1);
+}
+
+function rebuildAll() {
+  rebuildSphere();
+  rebuildBowl();
+  rebuildFlat();
+  rebuildSampleSuns();
+  rebuildReflectorRays();
+  updateStats();
+}
+
+function bindRange(id, valId, fmt, set) {
+  const inp = document.getElementById(id);
+  const out = document.getElementById(valId);
+  inp.addEventListener('input', () => {
+    const v = parseFloat(inp.value);
+    out.textContent = fmt(v);
+    set(v);
+    rebuildAll();
+    markStale();
+  });
+}
+
+bindRange('lat', 'latVal', v => Math.abs(v).toFixed(1), v => params.location.lat = v);
+bindRange('lon', 'lonVal', v => v.toFixed(1), v => params.location.lon = v);
+bindRange('tz', 'tzVal', v => (v >= 0 ? '+' : '') + v, v => params.location.tz = v);
+document.getElementById('dateInput').addEventListener('change', e => {
+  params.dateInput = e.target.value;
+  rebuildAll();
+  markStale();
+});
+
+// Shared cell parameters
+bindRange('cellSize', 'cellSizeVal', v => Math.round(v*1000), v => params.cell.size = v);
+bindRange('cellPmp', 'cellPmpVal', v => v.toFixed(2), v => params.cell.pmp = v);
+bindRange('cellTC', 'cellTCVal', v => (v*100).toFixed(2), v => params.cell.tempCoef = v);
+
+bindRange('sphereDia', 'sphereDiaVal', v => v.toFixed(2), v => params.sphere.diameter = v);
+bindRange('sphereCellsN', 'sphereCellsNVal', v => Math.round(v), v => params.sphere.nCells = Math.round(v));
+bindRange('sphereY', 'sphereYVal', v => v.toFixed(2), v => params.sphere.centreHeight = v);
+
+// Reflector — albedo (shared)
+bindRange('bowlAlbedo', 'bowlAlbedoVal', v => v.toFixed(2), v => params.reflector.albedo = v);
+
+// Hemispherical bowl
+bindRange('bowlGap', 'bowlGapVal', v => v.toFixed(2), v => params.reflector.hemisphere.gap = v);
+bindRange('bowlRim', 'bowlRimVal', v => Math.round(v), v => params.reflector.hemisphere.rimCoverageDeg = v);
+
+// Parabolic
+bindRange('paraDia', 'paraDiaVal', v => v.toFixed(2), v => params.reflector.parabolic.apertureDia = v);
+bindRange('paraFocal', 'paraFocalVal', v => v.toFixed(2), v => params.reflector.parabolic.focalLength = v);
+
+// Spherical cap
+bindRange('capDia', 'capDiaVal', v => v.toFixed(2), v => params.reflector.spherical_cap.apertureDia = v);
+bindRange('capDepth', 'capDepthVal', v => v.toFixed(2), v => params.reflector.spherical_cap.capDepth = v);
+
+// Conical
+bindRange('coneTopDia', 'coneTopDiaVal', v => v.toFixed(2), v => params.reflector.conical.topDia = v);
+bindRange('coneBotDia', 'coneBotDiaVal', v => v.toFixed(2), v => params.reflector.conical.botDia = v);
+bindRange('coneHeight', 'coneHeightVal', v => v.toFixed(2), v => params.reflector.conical.height = v);
+
+// Shape selector — show/hide the relevant control panels
+function updateShapeVisibility() {
+  document.querySelectorAll('.shape-controls').forEach(el => {
+    el.style.display = (el.dataset.shape === params.reflector.shape) ? 'block' : 'none';
+  });
+}
+document.getElementById('reflShape').addEventListener('change', e => {
+  params.reflector.shape = e.target.value;
+  updateShapeVisibility();
+  rebuildAll();
+  markStale();
+});
+
+const bowlToggleEl = document.getElementById('bowlOn');
+bowlToggleEl.addEventListener('click', () => {
+  params.reflector.enabled = !params.reflector.enabled;
+  bowlToggleEl.classList.toggle('on', params.reflector.enabled);
+  rebuildAll();
+  markStale();
+});
+
+const reflRaysToggle = document.getElementById('reflRaysOn');
+reflRaysToggle.addEventListener('click', () => {
+  showReflectorRays = !showReflectorRays;
+  reflRaysToggle.classList.toggle('on', showReflectorRays);
+  rebuildReflectorRays();
+});
+
+bindRange('flatCells', 'flatCellsVal', v => Math.round(v), v => params.flat.cells = Math.round(v));
+bindRange('flatTilt', 'flatTiltVal', v => Math.round(v), v => params.flat.tilt = Math.round(v));
+bindRange('flatAz', 'flatAzVal', v => Math.round(v), v => params.flat.azimuth = Math.round(v));
+
+document.getElementById('runBtn').addEventListener('click', runSimulation);
+document.getElementById('sweepBtn').addEventListener('click', runSweep);
+document.getElementById('sweepGroupFilter').addEventListener('change', e => {
+  sweepFilterGroup = e.target.value;
+  renderSweepResults();
+});
+document.getElementById('sweepExportBtn').addEventListener('click', exportSweepCSV);
+
+// Time slider
+document.getElementById('timeSlider').addEventListener('input', e => {
+  if (isPlaying) togglePlay();
+  applyTimestep(parseInt(e.target.value));
+});
+
+// Play/pause
+let isPlaying = false, lastFrameT = 0;
+function tick(t) {
+  if (!isPlaying) return;
+  if (t - lastFrameT > 100) {
+    const slider = document.getElementById('timeSlider');
+    let k = parseInt(slider.value) + 1;
+    if (k >= simState.results.n_t) k = 0;
+    slider.value = k;
+    applyTimestep(k);
+    lastFrameT = t;
+  }
+  requestAnimationFrame(tick);
+}
+function togglePlay() {
+  isPlaying = !isPlaying;
+  const btn = document.getElementById('playBtn');
+  btn.innerHTML = isPlaying
+    ? '<svg viewBox="0 0 16 16"><rect x="4" y="3" width="3" height="10" fill="currentColor"/><rect x="9" y="3" width="3" height="10" fill="currentColor"/></svg>'
+    : '<svg viewBox="0 0 16 16"><path d="M4 2 L13 8 L4 14 Z" fill="currentColor"/></svg>';
+  if (isPlaying) requestAnimationFrame(tick);
+}
+document.getElementById('playBtn').addEventListener('click', togglePlay);
+
+// =====================================================================
+// INIT
+// =====================================================================
+onResize();
+updateShapeVisibility();
+recomputeSunArc();
+rebuildAll();
+updateCamera();
+function loop() { renderer.render(scene, camera); requestAnimationFrame(loop); }
+loop();
+</script>
+
+</body>
+</html>
